@@ -2,6 +2,10 @@
 
 What is planned after 4.9. Plans, not promises: the order can change, and this file is updated with each release. Details of each problem are in `open_issues.md`; finished work moves to `CHANGES_4.x.md`.
 
+## Shipped in 5.7
+
+The big RTG menu at 1920x1080 or 1280x720 with title bar gadgets at the font's size, and the RTG screen mode choice (menu, RTGMODE=, saved). See `CHANGES_4.x.md`.
+
 ## Shipped in 5.6
 
 The WD2793 floppy controller behind the MSX Disk ROM (Philips-style, Slot 2): SymbOS 4.0 installs and runs. RTG fixes for CPU-fed VDP pictures, and a second blitter busy read for the PiStorm. See `CHANGES_4.x.md`.
@@ -111,4 +115,3 @@ Overclock in steps (a tester, 12 Nov): on the PiStorm, Emulation > Speed > Overc
 - RTG scanlines over the border (a tester, 31 Oct): while the MSX is running they only cover the middle of the picture, as the boot sequence shows; the border area should get them too.
 - Sound output options (Paula 8/14-bit, 16-bit AHI).
 - CD32 pads, a second reader (from Arnold/AmiPCEngine): Options gets a per-port choice, "CD32 pad" (today's reader, the default; right for the KTRL CD32) or "KTRL CD32+" (a "low clock" reader, which also suits the Mega Multi, whose Start and C are dead in CD32 mode). Detection from the pad's ID bits proved unreliable, so it's a setting, saved in the prefs, behind a NO_ build switch. The shared routine is the emu-dev-docs CD32 kit 2 (kits/cd32pad/cd32read.s; credit Afrotechmods / FAmiga).
-- RTG mode choice (from AmiPCEngine 2.1, its issue #1): the automatic 960x540 can be a mode the monitor can't show. Let the user pick the RTG mode: an RTGMODE ToolType/CLI argument (AUTO, <w>x<h> or a ModeID), a saved ModeID in the prefs (0 = automatic), "Pick mode..." and "Automatic" in the menu, and a fallback to the automatic mode when the chosen one doesn't open. AmiMSX_Rtg_v4.asm has the same mode search, so the shared kit fits: rtg-framework asm/rtgmode.s and rtgmode_data.s (RmParse, RmResolve, RmPick, RmLabel), tested on the A1200.

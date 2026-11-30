@@ -1,10 +1,10 @@
 @database AmiMSX Emulator.
-@version $VER: AmiMSX.guide 5.6 (27.11.2026)
+@version $VER: AmiMSX.guide 5.7 (30.11.2026)
 @font topaz.font 8
 
 @node MAIN "AmiMSX Emulator."
                         <=------------------------=>
-                           AmiMSX Emulator v5.6
+                           AmiMSX Emulator v5.7
                           ( 25.11.2026 - Freeware )
                         <=------------------------=>
                             for AMIGA computers.
@@ -168,7 +168,23 @@ BigMig;  they start AmiMSX Turbo R.  The turbo R needs its firmware (see
 @{fg highlight}    <*> ToolType RTG:
 @{fg text}    -----------------
 
-    Shows the MSX and the menu on a Picasso96 screen.
+    Shows the MSX and the menu on a Picasso96 screen.  On a 1920x1080
+Picasso96 mode (else 1280x720) the menu opens at that size, with a large
+font, redrawn pictures and title bar gadgets to match;  without those
+modes at double height.  The line Menu = Classic in a text file
+AmiMSX.config in AmiMSX's drawer gives the menu as before.
+
+@{fg highlight}    <*> ToolType RTGMODE=<mode>:
+@{fg text}    ----------------------------
+
+    With RTG:  the Picasso96 screen mode the games play in.  AUTO (the
+default) lets AmiMSX pick:  960x540 (an exact 2x on a 1080p display),
+then the smallest mode that holds the picture at 2x, then one that holds
+it at 1x, 16-bit before 32-bit.  RTGMODE=800x600 takes the mode of that
+size, RTGMODE=$50041100 the mode with that ID (hex).  The mode has to
+be 16 or 32-bit.  RTGMODE= wins over the mode saved in the settings (see
+Emulation > RTG Screen Mode);  a mode that won't open gives the
+automatic one.
 
 @{fg highlight}    <*> ToolType SCANLINES=<n>:
 @{fg text}    ---------------------------
@@ -188,7 +204,7 @@ drawer.  Without it, AmiMSX uses S:AmiMSX2.prefs.
 @{fg text}    ---------------------------------------------------------------
 
     AmiMSX [game] [AGA|RTG] [ONEGAME] [MENU] [PROFILE=030|FAST|AUTO]
-           [PREFS=<file>] [B=<disk>] [R2=<cartridge>]
+           [PREFS=<file>] [B=<disk>] [R2=<cartridge>] [RTGMODE=<mode>]
 
     game       the first word that isn't one of these, or a "quoted"
                name (with spaces).  A .dsk goes into drive A, a .cas
@@ -209,16 +225,16 @@ drawer.  Without it, AmiMSX uses S:AmiMSX2.prefs.
     PREFS=     the settings file (P= also works); it wins over PROFILE.
                Without PREFS or PROFILE, S:AmiMSX2.prefs as before.
     B=         drive B's disk image.  R2= a cartridge for Slot 2.
+    RTGMODE=   the RTG mode for play (see ToolType RTGMODE=).
 
-    RTGMODE= is accepted and not used.  Words are in any case, and
-KEY=value or KEY value both work.
+    Words are in any case, and KEY=value or KEY value both work.
 
     For example:
       AmiMSX "Work:MSX/Space Manbow.rom" RTG ONEGAME PROFILE=FAST
 
     A game's project icon whose default tool is AmiMSX (with its full
 path) works the same way.  Its ToolTypes may hold AGA, ONEGAME, MENU and
-PROFILE= as well as RTG, SCANLINES and PREFS.
+PROFILE= as well as RTG, SCANLINES, RTGMODE and PREFS.
 
     AmiMSX Turbo R takes the same words.  In a Shell or a script, put its
 name in quotes:
@@ -595,6 +611,23 @@ of the picture:  Hard for a sharp old monitor, Blended on a big display.
     The choice takes effect at the next Continue or Power ON, and Save
 Settings keeps it.  Until a choice is saved, the SCANLINES ToolType of
 the icon is used (Off without it).  Greyed when AmiMSX is not on RTG.
+
+@{fg highlight}    <*> RTG Screen Mode:
+@{fg text}    --------------------
+
+    The Picasso96 screen mode the games play in.  The first line shows
+the mode the next game uses, such as "RTG 960x540 (auto)" when AmiMSX
+picked it itself.
+
+    - Pick Mode...:  a screen mode requester with the modes AmiMSX can
+use (16 or 32-bit).
+
+    - Automatic:  back to AmiMSX's own pick (see ToolType RTGMODE=).
+
+    A new mode applies at the next Power ON or Continue, and Save
+Settings keeps it.  The RTGMODE= ToolType or word wins over the saved
+mode.  A mode that won't open gives the automatic one.  Greyed when
+AmiMSX is not on RTG ("RTG not in use").
 
 @{fg highlight}    <*> Amiga Video:  [Screen mode]
 @{fg text}    -------------------------------

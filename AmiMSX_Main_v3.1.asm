@@ -727,9 +727,9 @@ CodeLo:
 VAMOS:
 	JMP	ANEM
 	IFD	TURBOR			; (5.1) the turbo R build ships as "AmiMSX Turbo R"
-	DC.B	"$VER:AmiMSX Turbo R Emulator v5.6 ("
+	DC.B	"$VER:AmiMSX Turbo R Emulator v5.7 ("
 	ELSE
-	DC.B	"$VER:AmiMSX Emulator v5.6 ("
+	DC.B	"$VER:AmiMSX Emulator v5.7 ("
 	ENDC
 	INCLUDE	"buildid.i"		; (4.0) build date and commit (build.sh)
 	DC.B	")",0,0
@@ -31548,6 +31548,9 @@ ROMS2NOM:	DS.B	256		; (4.5) CLI 'S2=' Slot 2 cartridge (test).
 	INCLUDE	"AmiMSX_Dbuf_v4.asm"	; (4.0) double-buffered SCREEN 4
 	CNOP	0,4
 	INCLUDE	"AmiMSX_Rtg_v4.asm"	; (4.5) RTG display (SCREEN 1, 2, 4)
+	IFND	NO_BIGMENU
+	INCLUDE	"AmiMSX_BigMenu_v5.asm"	; (5.7) the big RTG menu (1080p)
+	ENDC
 
 ; Display lines TSplit..191 (211 in 212-line mode) from the current tables (R#2, R#3/R#10, R#4,
 ; R#23), straight from VRAM into SCREENB (128 bytes a line, 4 interleaved

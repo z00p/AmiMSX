@@ -14,6 +14,24 @@ OpenScreenTagList    EQU    -612
 OpenWindowTagList    EQU    -606
 CloseScreen          EQU    -66
 CloseWindow          EQU    -72
+
+; (5.7) every window open and close goes through TallOWin / TallCWin (AmiMSX_Rtg_v4.asm): the
+; big menu's title bar gadgets. -DNO_BIGMENU: the calls as GadToolsBox wrote them.
+    IFND    NO_BIGMENU
+GTBOWIN MACRO
+    jsr     TallOWin
+    ENDM
+GTBCWIN MACRO
+    jsr     TallCWin
+    ENDM
+    ELSE
+GTBOWIN MACRO
+    jsr     OpenWindowTagList(a6)
+    ENDM
+GTBCWIN MACRO
+    jsr     CloseWindow(a6)
+    ENDM
+    ENDC
 PrintIText           EQU    -216
 LockPubScreen        EQU    -510
 UnlockPubScreen      EQU    -516
@@ -1652,7 +1670,7 @@ MSX2SC:
     DC.L    $00000000
 
 MSX2WTitle:
-    DC.B    'AmiMSX Emulator v5.6 (Pro) '
+    DC.B    'AmiMSX Emulator v5.7 (Pro) '
     INCLUDE 'buildid.i'                ; (4.0) build reference (build.sh)
     DC.B    0
     CNOP    0,2
@@ -2171,7 +2189,7 @@ MSX2Text0:
     DC.B    7,0
     DC.B    $00
     DC.B    0
-    DC.W    458,34
+    DC.W    458,28
     DC.L    topaz8
     DC.L    MSX2IText0
     DC.L    MSX2Text1
@@ -2189,16 +2207,25 @@ MSX2Text2:
     DC.B    6,0
     DC.B    $00
     DC.B    0
-    DC.W    402,44
+    DC.W    402,37
     DC.L    topaz8
     DC.L    MSX2IText2
+    DC.L    MSX2TextZ
+
+MSX2TextZ:
+    DC.B    6,0
+    DC.B    $00
+    DC.B    0
+    DC.W    470,46
+    DC.L    topaz8
+    DC.L    MSX2ITextZ
     DC.L    MSX2Text3
 
 MSX2Text3:
     DC.B    6,0
     DC.B    $00
     DC.B    0
-    DC.W    442,12
+    DC.W    442,10
     DC.L    topaz8
     DC.L    MSX2IText3
     DC.L    MSX2Text4
@@ -2216,7 +2243,7 @@ MSX2Text5:
     DC.B    4,0
     DC.B    $00
     DC.B    0
-    DC.W    446,23
+    DC.W    446,19
     DC.L    topaz8
     DC.L    MSX2IText5
     DC.L    MSX2Text6
@@ -2913,6 +2940,9 @@ MSX2IText2:
 MSX2IText3:
     DC.B    'AmiMSX Emulator',0
 
+MSX2ITextZ:
+    DC.B    'and z00p',0
+
 MSX2IText4:
     DC.B    ' Disk Drivers ',0
 
@@ -3146,10 +3176,10 @@ UnProtectIText0:
 
     CNOP    0,2
 AboutIText0:
-    DC.B    'AmiMSX Emulator v5.6',0
+    DC.B    'AmiMSX Emulator v5.7',0
 
 AboutIText1:
-    DC.B    '(November 27th, 2026)',0
+    DC.B    '(November 30th, 2026)',0
 
 AboutIText2:
     DC.B    'Full Program & Emulation Systems:',0
@@ -3473,6 +3503,39 @@ MSX2NewMenu45i:
     DC.L    $3F,0
 
 	MDSCNT	NS_Scan
+	MDI	MN_RtgMode		; (5.7) the RTG play mode
+MSX2NewMenuRM:
+    DC.B    2,0
+    DC.L    MSX2MNameRM
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDS	MN_RtgNow
+MSX2NewMenuRM0:
+    DC.B    3,0
+    DC.L    RtgMLabel
+    DC.L    0
+    DC.W    $0010
+    DC.L    0,0
+
+	MDS	MN_RtgPick
+MSX2NewMenuRM1:
+    DC.B    3,0
+    DC.L    MSX2MNameRM1
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDS	MN_RtgAuto
+MSX2NewMenuRM2:
+    DC.B    3,0
+    DC.L    MSX2MNameRM2
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDSCNT	NS_RtgMode
 	MDI	MN_ScrMode
 MSX2NewMenu4:
     DC.B    2,0
@@ -4478,6 +4541,15 @@ MSX2MName45:
 MSX2MName45b:
     DC.B    'RTG Scanlines',0
 
+MSX2MNameRM:
+    DC.B    'RTG Screen Mode',0
+
+MSX2MNameRM1:
+    DC.B    'Pick Mode...',0
+
+MSX2MNameRM2:
+    DC.B    'Automatic',0
+
 MSX2MName45c:
     DC.B    'Off',0
 
@@ -4906,7 +4978,7 @@ MC68020DN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   MC68020WindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,MC68020Wnd
     tst.l   d0
     beq     MC68020WError
@@ -4935,7 +5007,7 @@ CloseMC68020Window:
     move.l  MC68020Wnd,a0
     cmpa.l  #0,a0
     beq     MC68020NWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,MC68020Wnd
 MC68020NWnd:
     move.l  _GadToolsBase,a6
@@ -5206,7 +5278,7 @@ MSX2DN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   MSX2WindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,MSX2Wnd
     tst.l   d0
     beq     MSX2WError
@@ -5252,7 +5324,7 @@ MSX2NMenu:
     move.l  MSX2Wnd,a0
     cmpa.l  #0,a0
     beq     MSX2NWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,MSX2Wnd
 MSX2NWnd:
     move.l  _GadToolsBase,a6
@@ -5395,7 +5467,7 @@ ErrormfmDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   ErrormfmWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,ErrormfmWnd
     tst.l   d0
     beq     ErrormfmWError
@@ -5424,7 +5496,7 @@ CloseErrormfmWindow:
     move.l  ErrormfmWnd,a0
     cmpa.l  #0,a0
     beq     ErrormfmNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,ErrormfmWnd
 ErrormfmNWnd:
     move.l  _GadToolsBase,a6
@@ -5567,7 +5639,7 @@ ErrorDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   ErrorWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,ErrorWnd
     tst.l   d0
     beq     ErrorWError
@@ -5596,7 +5668,7 @@ CloseErrorWindow:
     move.l  ErrorWnd,a0
     cmpa.l  #0,a0
     beq     ErrorNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,ErrorWnd
 ErrorNWnd:
     move.l  _GadToolsBase,a6
@@ -5739,7 +5811,7 @@ QuitDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   QuitWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,QuitWnd
     tst.l   d0
     beq     QuitWError
@@ -5768,7 +5840,7 @@ CloseQuitWindow:
     move.l  QuitWnd,a0
     cmpa.l  #0,a0
     beq     QuitNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,QuitWnd
 QuitNWnd:
     move.l  _GadToolsBase,a6
@@ -5911,7 +5983,7 @@ NOMEMDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   NOMEMWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,NOMEMWnd
     tst.l   d0
     beq     NOMEMWError
@@ -5940,7 +6012,7 @@ CloseNOMEMWindow:
     move.l  NOMEMWnd,a0
     cmpa.l  #0,a0
     beq     NOMEMNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,NOMEMWnd
 NOMEMNWnd:
     move.l  _GadToolsBase,a6
@@ -6083,7 +6155,7 @@ REGODN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   REGOWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,REGOWnd
     tst.l   d0
     beq     REGOWError
@@ -6112,7 +6184,7 @@ CloseREGOWindow:
     move.l  REGOWnd,a0
     cmpa.l  #0,a0
     beq     REGONWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,REGOWnd
 REGONWnd:
     move.l  _GadToolsBase,a6
@@ -6193,7 +6265,7 @@ OpenLoaddecWindow:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   LoaddecWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,LoaddecWnd
     tst.l   d0
     beq     LoaddecWError
@@ -6216,7 +6288,7 @@ CloseLoaddecWindow:
     move.l  LoaddecWnd,a0
     cmpa.l  #0,a0
     beq     LoaddecNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,LoaddecWnd
 LoaddecNWnd:
     movem.l (sp)+,d0-d1/a0-a2/a6
@@ -6352,7 +6424,7 @@ MSXvirtualDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   MSXvirtualWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,MSXvirtualWnd
     tst.l   d0
     beq     MSXvirtualWError
@@ -6381,7 +6453,7 @@ CloseMSXvirtualWindow:
     move.l  MSXvirtualWnd,a0
     cmpa.l  #0,a0
     beq     MSXvirtualNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,MSXvirtualWnd
 MSXvirtualNWnd:
     move.l  _GadToolsBase,a6
@@ -6524,7 +6596,7 @@ QuitMVDDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   QuitMVDWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,QuitMVDWnd
     tst.l   d0
     beq     QuitMVDWError
@@ -6553,7 +6625,7 @@ CloseQuitMVDWindow:
     move.l  QuitMVDWnd,a0
     cmpa.l  #0,a0
     beq     QuitMVDNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,QuitMVDWnd
 QuitMVDNWnd:
     move.l  _GadToolsBase,a6
@@ -6696,7 +6768,7 @@ DelMVDDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   DelMVDWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,DelMVDWnd
     tst.l   d0
     beq     DelMVDWError
@@ -6725,7 +6797,7 @@ CloseDelMVDWindow:
     move.l  DelMVDWnd,a0
     cmpa.l  #0,a0
     beq     DelMVDNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,DelMVDWnd
 DelMVDNWnd:
     move.l  _GadToolsBase,a6
@@ -6868,7 +6940,7 @@ AGAChipDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   AGAChipWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,AGAChipWnd
     tst.l   d0
     beq     AGAChipWError
@@ -6897,7 +6969,7 @@ CloseAGAChipWindow:
     move.l  AGAChipWnd,a0
     cmpa.l  #0,a0
     beq     AGAChipNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,AGAChipWnd
 AGAChipNWnd:
     move.l  _GadToolsBase,a6
@@ -7076,7 +7148,7 @@ PokeDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   PokeWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,PokeWnd
     tst.l   d0
     beq     PokeWError
@@ -7105,7 +7177,7 @@ ClosePokeWindow:
     move.l  PokeWnd,a0
     cmpa.l  #0,a0
     beq     PokeNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,PokeWnd
 PokeNWnd:
     move.l  _GadToolsBase,a6
@@ -7248,7 +7320,7 @@ CartNotIDDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   CartNotIDWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,CartNotIDWnd
     tst.l   d0
     beq     CartNotIDWError
@@ -7277,7 +7349,7 @@ CloseCartNotIDWindow:
     move.l  CartNotIDWnd,a0
     cmpa.l  #0,a0
     beq     CartNotIDNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,CartNotIDWnd
 CartNotIDNWnd:
     move.l  _GadToolsBase,a6
@@ -7465,7 +7537,7 @@ DebugDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   DebugWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,DebugWnd
     tst.l   d0
     beq     DebugWError
@@ -7494,7 +7566,7 @@ CloseDebugWindow:
     move.l  DebugWnd,a0
     cmpa.l  #0,a0
     beq     DebugNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,DebugWnd
 DebugNWnd:
     move.l  _GadToolsBase,a6
@@ -7637,7 +7709,7 @@ OverwriteDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   OverwriteWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,OverwriteWnd
     tst.l   d0
     beq     OverwriteWError
@@ -7666,7 +7738,7 @@ CloseOverwriteWindow:
     move.l  OverwriteWnd,a0
     cmpa.l  #0,a0
     beq     OverwriteNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,OverwriteWnd
 OverwriteNWnd:
     move.l  _GadToolsBase,a6
@@ -7809,7 +7881,7 @@ AddressesDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   AddressesWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,AddressesWnd
     tst.l   d0
     beq     AddressesWError
@@ -7838,7 +7910,7 @@ CloseAddressesWindow:
     move.l  AddressesWnd,a0
     cmpa.l  #0,a0
     beq     AddressesNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,AddressesWnd
 AddressesNWnd:
     move.l  _GadToolsBase,a6
@@ -7981,7 +8053,7 @@ UnProtectDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   UnProtectWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,UnProtectWnd
     tst.l   d0
     beq     UnProtectWError
@@ -8010,7 +8082,7 @@ CloseUnProtectWindow:
     move.l  UnProtectWnd,a0
     cmpa.l  #0,a0
     beq     UnProtectNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,UnProtectWnd
 UnProtectNWnd:
     move.l  _GadToolsBase,a6
@@ -8153,7 +8225,7 @@ AboutDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   AboutWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,AboutWnd
     tst.l   d0
     beq     AboutWError
@@ -8182,7 +8254,7 @@ CloseAboutWindow:
     move.l  AboutWnd,a0
     cmpa.l  #0,a0
     beq     AboutNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,AboutWnd
 AboutNWnd:
     move.l  _GadToolsBase,a6
@@ -8284,7 +8356,7 @@ MatraDN:
     move.l  _IntuitionBase,a6
     suba.l  a0,a0
     lea.l   MatraWindowTags,a1
-    jsr     OpenWindowTagList(a6)
+    GTBOWIN
     move.l  d0,MatraWnd
     tst.l   d0
     beq     MatraWError
@@ -8312,7 +8384,7 @@ CloseMatraWindow:
     move.l  MatraWnd,a0
     cmpa.l  #0,a0
     beq     MatraNWnd
-    jsr     CloseWindow(a6)
+    GTBCWIN
     move.l  #0,MatraWnd
 MatraNWnd:
     move.l  _GadToolsBase,a6

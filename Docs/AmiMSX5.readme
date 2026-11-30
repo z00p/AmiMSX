@@ -1,8 +1,8 @@
-Short:        MSX/MSX2/MSX2+/turbo R emulator, 5.6
+Short:        MSX/MSX2/MSX2+/turbo R emulator, 5.7
 Author:       Juan Antonio Gomez Galvez (GUS Entertainment / RED Soft)
 Uploader:     z00p (JCEC_1@yahoo.co.uk)
 Type:         misc/emu
-Version:      5.6
+Version:      5.7
 Replaces:     misc/emu/AmiMSX5.lha
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     68030 or better, AGA
@@ -181,6 +181,22 @@ What's new
 - Cleaner exits when a screen, window or device can't be opened.
 
 See Docs/CHANGES_4.x.txt for the full list.
+
+New in 5.7
+----------
+- The menu on RTG: on a 1920x1080 Picasso96 mode (else 1280x720) the
+  menu opens at that size, with a large font and redrawn pictures, as
+  in AmiPCEngine, AmiGameBoy and AmiMasterGear. The title bar close and
+  depth gadgets are drawn at the font's size. Without those modes it
+  is at double height as before. The line Menu = Classic in a text
+  file AmiMSX.config in AmiMSX's drawer gives the menu as before.
+- RTG screen mode choice: Emulation > RTG Screen Mode shows the mode
+  the games play in, with Pick Mode... (a screen mode requester with
+  the modes AmiMSX can use) and Automatic. Save Settings keeps the
+  choice. The ToolType or word RTGMODE=AUTO, RTGMODE=800x600 or
+  RTGMODE=$50041100 wins over the saved one. A mode that won't open
+  gives the automatic one.
+- The credits box names z00p under Juan's name.
 
 New in 5.6
 ----------

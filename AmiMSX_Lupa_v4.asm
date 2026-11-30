@@ -27,7 +27,8 @@
 ; settings in that build: there is no re-exec of PROGDIR:AmiMSX, as both programs
 ; have about 1.1 MB of chip RAM hunks (2.2 MB together, more than an AGA
 ; machine has), so the second one could not load while the first waits.
-; RTGMODE= is accepted and not used yet (no RTG mode choice in AmiMSX).
+; RTGMODE=AUTO|<width>x<height>|<ModeID in hex> (5.7): the RTG play mode, over
+; the prefs' (RtgModeWord; a mode that can't be used is passed over).
 ; Workbench: a project icon whose default tool is AmiMSX (sm_ArgList[1]) is
 ; the game when its file exists and is not a settings file (a preset icon
 ; such as "AGA 030" names its own settings file); the project's ToolTypes may
@@ -108,10 +109,13 @@ LupaArgs:
 	ADD.W	D0,D0
 	MOVE.W	.vt(PC,D0.W),D0
 	JMP	.vt(PC,D0.W)
-.vt:	DC.W	.prof-.vt,.prefs-.vt,.prefs-.vt,.next2-.vt
+.vt:	DC.W	.prof-.vt,.prefs-.vt,.prefs-.vt,.rtgm-.vt
 	DC.W	.b-.vt,.r2-.vt,.s2-.vt,.d2-.vt
 .prof:	BSR	LupaProfWord
 .next2:	BRA	.next
+.rtgm:	MOVE.L	A1,A0			; (5.7) RTGMODE=
+	JSR	RtgModeWord
+	BRA	.next
 .prefs:	LEA	NomPrefs,A0
 	MOVE.W	#NOMPREFSLEN-2,D1
 	BSR	LupaCopy

@@ -827,6 +827,7 @@ PROGRAMA:
 	TST.B	RtgWant			; (4.6) Not on RTG: RTG Scanlines greyed
 	BNE.S	RtgScanMenuOn		; (NM_ITEMDISABLED, before the menus are
 	OR.W	#$0010,MSX2NewMenu45b+10	; made).
+	OR.W	#$0010,MSX2NewMenuRM+10	; (5.7) RTG Screen Mode too
 RtgScanMenuOn:
 	JSR	SETUPSCREEN
 	TST.L	D0			; (4.0) No screen (low chip RAM): out.
@@ -935,7 +936,11 @@ NoShowMatra:
 MsxPicN:
 	MOVE.L	50(A0),A0
 	MOVE.L	_INTUITIONBASE,A6
+	IFND	NO_BIGMENU
+	JSR	bm_image		; (5.7) the big RTG menu: the hi-res logo
+	ELSE
 	JSR	-114(A6)
+	ENDC
 
 	BSR	PONPREFS2
 
@@ -1079,6 +1084,9 @@ QUITAR:
 SysNTSC:MOVE.W	D1,$DFF1DC		; 59.3 Hz and lost their bottom lines.
 ; --------------------------
 	JSR	CLOSEDOWNSCREEN
+	IFND	NO_BIGMENU
+	JSR	bm_exit			; (5.7) the big RTG menu's font and logo
+	ENDC
 	MOVE.L	_INTUITIONBASE,A6	; (4.2) Rebuild the display for the
 	JSR	-384(A6)		; restored timing (RemakeDisplay).
 	MOVEQ	#0,D0
@@ -6646,6 +6654,15 @@ WBToolTypes:
 	BEQ.S	WBTTNoRtg
 	ST	RtgWant
 WBTTNoRtg:
+	MOVE.L	D4,A0			; (5.7) RTGMODE=: the RTG play mode
+	MOVE.L	$36(A0),A0		; (RtgModeWord).
+	LEA	TTRTGM(PC),A1
+	JSR	-$60(A6)		; FindToolType
+	TST.L	D0
+	BEQ.S	WBTTNoRtgM
+	MOVE.L	D0,A0
+	JSR	RtgModeWord
+WBTTNoRtgM:
 	MOVE.L	D4,A0			; (4.5) SCANLINES[=n]: on the RTG play
 	MOVE.L	$36(A0),A0		; screen at 2x every second row n%
 	LEA	TTSCAN(PC),A1		; darker (no value: 50; at most 90),
@@ -6731,6 +6748,7 @@ ICONNOM:
 TTPREFS:
 	DC.B	"PREFS",0
 TTRTG:	DC.B	"RTG",0
+TTRTGM:	DC.B	"RTGMODE",0
 TTSCAN:	DC.B	"SCANLINES",0
 
 ; -----------------------------------
@@ -7577,6 +7595,11 @@ PrefAmiM:	DC.B	0		; (5.5) Mouse as MSX Mouse: FFh = the
 					; Amiga mouse in the mouse port is an MSX
 					; mouse in the MSX port it feeds (older
 					; file: 0, off).
+		DC.B	0		; (5.7) unused: PrefRtgMode on an even
+					; byte (Devpac mode would pad it anyway).
+PrefRtgMode:	DC.L	0		; (5.7) RTG play mode (Emulation > RTG
+					; Screen Mode > Pick Mode...): a ModeID, 0 =
+					; automatic (older file: 0). File byte 972.
 FINPREFS:
 BUCPREFS=FINPREFS-DIRPREFS
 
@@ -8421,6 +8444,7 @@ MM_Emulation:
 	MJ	MM_Emulation,MN_Filter,CONTROLRET
 	MJ	MM_Emulation,MN_EmulationBar1,CONTROLRET
 	MJ	MM_Emulation,MN_Scan,MS_Scan
+	MJ	MM_Emulation,MN_RtgMode,MS_RtgMode
 	MJ	MM_Emulation,MN_ScrMode,MS_ScrMode
 	MJEND	MM_Emulation,NI_Emulation
 
@@ -8492,6 +8516,11 @@ MS_Scan:
 	MJS	MS_Scan,MN_ScanB,CONTROLRET
 	MJS	MS_Scan,MN_ScanBS,CONTROLRET
 	MJEND	MS_Scan,NS_Scan
+MS_RtgMode:				; (5.7) RTG Screen Mode
+	MJS	MS_RtgMode,MN_RtgNow,CONTROLRET
+	MJS	MS_RtgMode,MN_RtgPick,RtgModePick
+	MJS	MS_RtgMode,MN_RtgAuto,RtgModeAuto
+	MJEND	MS_RtgMode,NS_RtgMode
 
 MS_Speed:
 	MJS	MS_Speed,MN_SpeedNormal,CONTROLRET

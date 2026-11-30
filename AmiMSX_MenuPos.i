@@ -125,6 +125,11 @@ MJEND	MACRO
 	MSUB	MN_ScanB		;   Blended
 	MSUB	MN_ScanBS		;   Blended strong
 	MSCOUNT	NS_Scan
+	MITEM	MN_RtgMode		; RTG Screen Mode (5.7)
+	MSUB	MN_RtgNow		;   RTG 960x540 (auto): the mode, a disabled line
+	MSUB	MN_RtgPick		;   Pick Mode...
+	MSUB	MN_RtgAuto		;   Automatic
+	MSCOUNT	NS_RtgMode
 	MITEM	MN_ScrMode		; Amiga Video
 	MSUB	MN_SetPAL		;   Menu in PAL
 	MSUB	MN_SetNTSC		;   Menu in NTSC

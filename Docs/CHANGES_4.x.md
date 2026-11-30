@@ -4,6 +4,16 @@ AmiMSX 4.x and 5.x are a community update of AmiMSX by Juan Antonio Gómez Gálv
 
 Please report problems as issues at https://github.com/z00p/AmiMSX/issues.
 
+## 5.7 (30 Nov 2026)
+
+- **Big menu on RTG**, as AmiPCEngine's, AmiGameBoy's and AmiMasterGear's (the shared rtgmenu kit): on a 1920x1080 Picasso96 mode, else 1280x720, the 640x212 menu layout is scaled into a 4:3 area of an output-sized screen, with the Pixel font at the screen's size, the logo redrawn hi-res and the menus' tick and Amiga key at the font's size. Without those modes, or with the line `Menu = Classic` in `PROGDIR:AmiMSX.config`, the tall menu as before. Built without it with `-DNO_BIGMENU`.
+
+- **Title bar gadgets at the font's size** on the big menu: Intuition's own close and depth gadgets get the big title bar's height but keep their normal width. The menu's windows now draw their own (as Arnold's big menu). The main window has only a close gadget: it is alone on its screen, so its depth gadget did nothing. The screen bar's depth gadget flips the screen as before.
+
+- **RTG screen mode choice** (Emulation > RTG Screen Mode): the first line shows the mode the next game plays in ("RTG 960x540 (auto)"), Pick Mode... opens a screen mode requester with the 16 and 32-bit modes AmiMSX can use, Automatic goes back to the automatic pick. The word or ToolType `RTGMODE=AUTO|<w>x<h>|<ModeID>` wins, then the saved mode (settings byte 972, 0 = automatic; an older file has 0), then the automatic pick. A mode that will not open falls back to the automatic one. "RTG not in use" and greyed on AGA. Uses the rtg-framework kit's rtgmode.s (MIT).
+
+- **Credits box:** z00p under Juan's name, on every menu and the turbo R build.
+
 ## 5.6 (27 Nov 2026)
 
 - **WD2793 floppy controller** (Philips-style, Slot 2): with the MSX Disk ROM in Slot 2 on the MSX, MSX2 or MSX2+ machine, the controller's registers at 7FF8h-7FFFh (status/command, track, sector, data, side/drive/motor at 7FFCh-7FFDh, IRQ/DRQ at 7FFFh) answer as the chip does: type I to IV commands, head position and index timing, read and write sector, read address, multi-sector, record not found, the side compare flag, lost data, force interrupt, and drive B on its own image. The ROM's own start-up now waits for the real head steps and restore, as on a Philips machine. Disk games still load through the ROM's trapped DSKIO. SymbOS 4.0 installs (SYMSETUP finds "Philips/Sony (WD2793) [Slot 2]") and runs, checked on a PiStorm A1200 (desktop, mouse, Control Panel, Task Manager). Not on the turbo R machine. Test program: FDCTEST.COM (25 records, checked against openMSX, where openMSX is right).

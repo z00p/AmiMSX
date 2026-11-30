@@ -53,6 +53,16 @@ RtgInit:
 	MOVE.L	D0,RtgModeID
 	CMP.L	#-1,D0
 	BEQ	RtgINo
+	MOVE.L	D0,RtgAutoID		; (5.7) or the one chosen
+	BSR	RtgModeUse		; (RTGMODE=, the prefs)
+	IFND	NO_BIGMENU
+	JSR	bm_init			; (5.7) the big menu (AmiMSX_BigMenu_v5.asm):
+	TST.B	bm_on			; 1920x1080, then 1280x720; none, or
+	BEQ.S	RtgISmall		; "Menu = Classic": the menu as before.
+	ST	RtgMenuOn
+	BRA	RtgIX
+RtgISmall:
+	ENDC
 	MOVEQ	#1,D7			; then the menu's.
 	BSR	RtgFind
 	CMP.L	#-1,D0
@@ -384,6 +394,12 @@ TallNG:
 TallNGX:
 	RTS
 TallBevel:
+	IFND	NO_BIGMENU
+	TST.B	bm_on			; (5.7) the big menu: at its scaled place
+	BEQ.S	TallBvB
+	JMP	bm_bevel
+TallBvB:
+	ENDC
 	TST.B	RtgTall
 	BEQ.S	TallBvX
 	ADD.W	D1,D1
@@ -392,6 +408,12 @@ TallBevel:
 TallBvX:
 	JMP	DrawBevelBoxA(A6)
 TallIText:
+	IFND	NO_BIGMENU
+	TST.B	bm_on			; (5.7) the big menu: scaled once
+	BEQ.S	TallITB
+	JMP	bm_itext
+TallITB:
+	ENDC
 	TST.B	RtgTall
 	BEQ.S	TallITX
 	MOVEM.L	D0-D1/A0-A1,-(SP)
@@ -413,6 +435,23 @@ TallIT2:
 	RTS
 TallITX:
 	JMP	PrintIText(A6)
+
+	IFND	NO_BIGMENU
+; (5.7) GadToolsBox's OpenWindowTagList / CloseWindow (A6 = Intuition): with the big menu on, the
+; title bars' close and depth gadgets at the font's size (bm_owin / bm_cwin).
+TallOWin:
+	TST.B	bm_on
+	BEQ.S	TallOWX
+	JMP	bm_owin
+TallOWX:
+	JMP	-606(A6)		; OpenWindowTagList
+TallCWin:
+	TST.B	bm_on
+	BEQ.S	TallCWX
+	JMP	bm_cwin
+TallCWX:
+	JMP	-72(A6)			; CloseWindow
+	ENDC
 
 ; p96GetModeIDAttr(D0 = ModeID, D1 = attribute) -> D0. Keeps D2-D7/A2-A5.
 RtgIdAttr:
@@ -451,6 +490,138 @@ RtgFmtTab:
 	EVEN
 
 ; ---------------------------------------------------------------------------
+; (5.7) The RTG play mode can be chosen, as in the other emulators (rtgmode.s, the
+; rtg-framework kit; a mode RtgFind picks may be one the monitor can't show):
+; the word RTGMODE=AUTO|<width>x<height>|<ModeID in hex, $ or 0x> (Shell, Lupa
+; or a ToolType) wins, then the prefs' mode (PrefRtgMode, Emulation > RTG Screen
+; Mode > Pick Mode..., saved with Save Settings), then RtgFind's (RtgAutoID). A
+; mode is used only when it is a P96 mode of RtgFmtTab's formats, 272x230 to
+; 2048x2048; one that is gone (another monitor or board) is passed over. A chosen
+; mode that does not open: the automatic one (RtgPlayOpen).
+
+; RtgModeWord: A0 = the value of RTGMODE= (Lupa, WBToolTypes). Keeps the registers.
+RtgModeWord:
+	MOVEM.L	D0-D2,-(SP)
+	JSR	RmParse
+	MOVE.L	D0,RtgMWType
+	MOVEM.L	D1-D2,RtgMWD1
+	MOVEM.L	(SP)+,D0-D2
+	RTS
+
+; RtgModeKit: the kit's libraries, sizes and formats. Keeps the registers.
+RtgModeKit:
+	MOVE.L	RtgGfx,RmGfx
+	MOVE.L	RtgP96,RmP96
+	MOVE.L	_ASLBASE,RmAsl
+	MOVE.L	#RtgFmtTab,RmFmts
+	MOVE.W	#10,RmFmtSz		; RtgFmtTab's entries are 10 bytes
+	MOVE.W	#272,RmMinW		; RtgFind's smallest (the picture at 1x)
+	MOVE.W	#230,RmMinH
+	MOVE.W	#RTGMAXW,RmMaxW
+	MOVE.W	#2048,RmMaxH
+	RTS
+
+; RtgModeUse: RtgInit, after RtgFind (RtgModeID = RtgAutoID): the word's or the
+; prefs' mode instead, when it can be used. Keeps the registers.
+RtgModeUse:
+	MOVEM.L	D0-D3,-(SP)
+	BSR.S	RtgModeKit
+	MOVE.L	RtgMWType,D0
+	MOVEM.L	RtgMWD1,D1-D2
+	MOVE.L	PrefRtgMode,D3
+	JSR	RmResolve		; D0 = the mode (0: automatic), D1 = from where
+	MOVE.B	D1,RtgMFrom
+	TST.L	D0
+	BNE.S	.set
+	MOVE.L	RtgAutoID,D0
+	SF	RtgMFrom
+.set:	MOVE.L	D0,RtgModeID
+	BSR	RtgModeLbl
+	MOVEM.L	(SP)+,D0-D3
+	RTS
+
+; RtgModePick: Emulation > RTG Screen Mode > Pick Mode...: the screen mode
+; requester (usable modes only) over the menu window. Picked: the play mode from
+; the next Power ON or Continue, and the prefs' (Save Settings keeps it).
+RtgModePick:
+	MOVEM.L	D0-D1/A0-A1,-(SP)
+	TST.B	RtgWant
+	BEQ.S	.x
+	BSR	RtgModeKit
+	MOVE.L	MSX2Wnd,A0
+	LEA	RtgMPickT(PC),A1
+	MOVE.L	RtgModeID,D0
+	JSR	RmPick			; D0 = the mode, 0 = cancelled
+	TST.L	D0
+	BEQ.S	.x
+	MOVE.L	D0,PrefRtgMode
+	MOVE.L	D0,RtgModeID
+	MOVE.B	#2,RtgMFrom
+	MOVE.L	#RM_BAD,RtgMWType	; (the menu's choice over the word from now on)
+	BSR	RtgModeLbl
+.x:	MOVEM.L	(SP)+,D0-D1/A0-A1
+	RTS
+RtgMPickT:	DC.B	"AmiMSX: RTG play mode",0
+	EVEN
+
+; RtgModeAuto: Emulation > RTG Screen Mode > Automatic: RtgFind's mode, and
+; none in the prefs.
+RtgModeAuto:
+	TST.B	RtgWant
+	BEQ.S	.x
+	CLR.L	PrefRtgMode
+	MOVE.L	#RM_BAD,RtgMWType
+	MOVE.L	RtgAutoID,RtgModeID
+	SF	RtgMFrom
+	BSR.S	RtgModeLbl
+.x:	RTS
+
+; RtgModeLbl: the menu line (Emulation > RTG Screen Mode, first sub-item) =
+; "RTG 960x540 (auto)" or "RTG 1280x720", padded to RTGMLBL characters (the
+; width the menu was laid out with). The text is RtgMLabel; the item, when the
+; menus are there, is pointed at it again. Keeps the registers.
+RTGMLBL=20
+RtgModeLbl:
+	MOVEM.L	D0-D2/A0-A1/A6,-(SP)
+	LEA	RtgMLabel,A0
+	MOVE.L	RtgModeID,D0
+	JSR	RmLabel
+.e:	TST.B	(A0)+
+	BNE.S	.e
+	SUBQ.L	#1,A0
+	TST.B	RtgMFrom
+	BNE.S	.pad
+	LEA	RtgMAutoT(PC),A1
+.a:	MOVE.B	(A1)+,(A0)+
+	BNE.S	.a
+	SUBQ.L	#1,A0
+.pad:	LEA	RtgMLabel+RTGMLBL,A1
+.p:	CMP.L	A1,A0
+	BCC.S	.z
+	MOVE.B	#" ",(A0)+
+	BRA.S	.p
+.z:	CLR.B	(A0)
+	MOVE.L	MSX2Menus,D0		; the menus made: their line shows this text
+	BEQ.S	.x
+	MOVE.L	D0,A0
+	MOVE.L	#MN_RtgNow,D0
+	MOVE.L	_INTUITIONBASE,A6
+	JSR	-$90(A6)		; ItemAddress
+	TST.L	D0
+	BEQ.S	.x
+	MOVE.L	D0,A0
+	MOVE.L	18(A0),D0		; mi_ItemFill: GadTools' IntuiText
+	BEQ.S	.x
+	MOVE.L	D0,A0
+	MOVE.L	#RtgMLabel,12(A0)	; it_IText
+.x:	MOVEM.L	(SP)+,D0-D2/A0-A1/A6
+	RTS
+RtgMAutoT:	DC.B	" (auto)",0
+	EVEN
+
+	INCLUDE	"rtgmode.s"		; rtg-framework's mode kit (MIT, rtgmode.LICENSE)
+
+; ---------------------------------------------------------------------------
 ; MSXEMUL, OS alive, before the takeover: open the play screen, then lock its
 ; bitmap only to read its address and clear it, build the colour table.
 ; Failure: this run stays on AGA.
@@ -460,6 +631,7 @@ RtgPlayOpen:
 	SF	RtgOn
 	TST.B	RtgWant
 	BEQ	RtgPOX
+RtgPOMode:
 	MOVE.L	RtgModeID,D0
 	MOVEQ	#P96IDA_WIDTH,D1
 	BSR	RtgIdAttr
@@ -480,7 +652,15 @@ RtgPlayOpen:
 	MOVE.L	_INTUITIONBASE,A6
 	JSR	-612(A6)		; OpenScreenTagList
 	MOVE.L	D0,RtgScr
-	BEQ	RtgPOX
+	BNE.S	RtgPOOpen
+	MOVE.L	RtgModeID,D0		; (5.7) a chosen mode that does not open:
+	CMP.L	RtgAutoID,D0		; the automatic one (this run; the prefs
+	BEQ	RtgPOX			; keep the choice)
+	MOVE.L	RtgAutoID,RtgModeID
+	SF	RtgMFrom
+	BSR	RtgModeLbl
+	BRA	RtgPOMode
+RtgPOOpen:
 	MOVE.L	RtgGfx,A6		; Let the board show it first (two frames),
 	JSR	-270(A6)		; with no lock held: the VideoCore driver
 	JSR	-270(A6)		; switches and pans holding the board, and a
@@ -4478,6 +4658,14 @@ RtgP96:		DC.L	0
 RtgGfx:		DC.L	0
 RtgModeID:	DC.L	-1
 RtgMModeID:	DC.L	-1
+RtgAutoID:	DC.L	-1		; (5.7) RtgFind's play mode (automatic)
+RtgMWType:	DC.L	RM_BAD		; (5.7) RTGMODE=: RmParse's result,
+RtgMWD1:	DC.L	0,0		; its width / ModeID and height
+RtgMLabel:	DC.B	"RTG not in use      ",0,0,0,0	; (5.7) the menu's mode line (as long
+					; as "RTG 1920x1080 (auto)" for the menu's width; AGA keeps it)
+RtgMFrom:	DC.B	0		; (5.7) 0 automatic, 1 the word, 2 the prefs / menu
+	EVEN
+	INCLUDE	"rtgmode_data.s"	; (5.7) the mode kit's variables
 RtgScr:		DC.L	0
 RtgBm:		DC.L	0
 RtgLock:	DC.L	0
