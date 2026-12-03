@@ -6,7 +6,8 @@ param([string[]]$Roms, [string[]]$Shots = @("12", "25"), [string]$Exe = "AmiMSX"
       [string]$Config = "AmiMSX-test.uae", [string]$WaitFile = "", [int]$MaxWait = 300, [string]$Tag = "",
       [string]$Keys = "", [int]$SnapWait = 200, [switch]$NoRun, [string]$DiskB = "", [string]$ExtraArg = "",
       [string]$RtBurst = "", [string]$Wb = "wb", [int]$SnapRepeat = 1, [int]$Slot = 0, [string]$Prefs = "")
-# -Prefs file (with -Slot): that settings file as the slot's S:AmiMSX2.prefs, e.g. a
+# -Prefs file (with -Slot): that settings file as the slot's S:AmiMSX2.prefs and
+#   S:AmiMSXTurboR.prefs (the turbo R build's own file since 5.1), e.g. a
 #   copy of a preset's ("AGA") when the third argument is taken (S2=)
 # -Slot n (1, 2, ...): one of several WinUAE runs side by side (tools\regress.py --jobs).
 #   The slot runs on its own copies of run\ and the Workbench in build\slots\<n>\
@@ -45,8 +46,10 @@ if ($Slot -gt 0) {
     robocopy $m[0] $m[1] /MIR /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "slot $Slot copy of $($m[0]) failed ($LASTEXITCODE)" }
   }
-  Remove-Item "$sd\$Wb\S\AmiMSX2.prefs" -ErrorAction SilentlyContinue   # a tester's saved settings
-  if ($Prefs) { Copy-Item $Prefs "$sd\$Wb\S\AmiMSX2.prefs" -Force }
+  foreach ($pf in @("AmiMSX2.prefs", "AmiMSXTurboR.prefs")) {   # a tester's saved settings out;
+    Remove-Item "$sd\$Wb\S\$pf" -ErrorAction SilentlyContinue   # -Prefs as both builds' file
+    if ($Prefs) { Copy-Item $Prefs "$sd\$Wb\S\$pf" -Force }
+  }
   $c = [IO.File]::ReadAllText("$base\winuae\$Config")
   [IO.File]::WriteAllText($cfgPath, $c.Replace("$base\winuae\", "$sd\").Replace("$base\run,", "$runDir,"))
 }

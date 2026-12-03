@@ -3365,7 +3365,16 @@ GPNoMach:
 	TST.B	RomDbFM			; is kept; 4.6: unless the database says
 	BNE.S	GPNoScc			; it is an FM game).
 	BRA.S	GPScc0
-GPNoM1:	BSR	GPHasFM			; (4.6) A game with no FM, with the global
+GPNoM1:
+	IFD	TURBOR
+	MOVE.B	GPSaved+14,D0		; (5.8) The turbo R has FM built in (the
+	TST.B	GPActive		; FS-A1GT's MSX-Music): its PSG+FM stays,
+	BNE.S	GPNoMT			; "OPLL" text or not. PapaZeroR, Criterion
+	MOVE.B	([MSX2Gadgets+(GD_ROM*4)],$57.w),D0	; and CoasterHomeRunR
+GPNoMT:	CMP.B	#3,D0			; play FM with no such text and lost
+	BEQ.S	GPNoScc			; their music to the rule below.
+	ENDC
+	BSR	GPHasFM			; (4.6) A game with no FM, with the global
 	BNE.S	GPNoScc			; settings on PSG+FM: the same with the
 	MOVE.B	GPSaved+5,D0		; PSG, whose noise goes with PSG+FM.
 	TST.B	GPActive
@@ -3399,7 +3408,8 @@ GPLoadRet:
 ; becomes PSG if the game has no FM, as FM takes the PSG's noise channel.
 ; A game has FM if "OPLL" is in its file. RomDbFM, from the ROM database, is
 ; the exception: it turns either answer round (DEVA on its SCC mapper keeps
-; the Sound as set, Uwol has the text but no FM).
+; the Sound as set, Uwol has the text but no FM). (5.8) Not on the turbo R
+; machine: its FM is built in, so PSG+FM stays (the SCC part still holds).
 GPSndRule:
 	MOVE.B	DirPrefs+$1D,D0
 	CMP.B	#5,DirPrefs+$76
@@ -3416,6 +3426,10 @@ GPSndS:	MOVE.B	#1,DirPrefs+$1D
 	RTS
 GPSnd1:	CMP.B	#3,D0
 	BCS.S	GPSndX
+	IFD	TURBOR
+	CMP.B	#3,DirPrefs+$10		; (5.8) turbo R: FM built in
+	BEQ.S	GPSndX
+	ENDC
 	BSR.S	GPHasFM
 	BNE.S	GPSndX
 	CLR.B	DirPrefs+$1D
@@ -6267,8 +6281,10 @@ TRFirmName:	DC.B	"PROGDIR:Roms/fs-a1gt_firmware.rom",0
 ; bank routine at 7FD0h (LD (7FF0h),A; RET, every bank) to ED17 (TRDskBk).
 ; Addresses from the MiSTer core's turbor_diskrom analysis. Each patch
 ; checks the original bytes first; on a mismatch the four banks read FFh
-; (3-2 empty). Bank 3 (the DOS1 kernel and its own driver) keeps its jump
-; table: DOS1 mode is not covered.
+; (3-2 empty). (5.8) Bank 3, the DOS1 kernel the ROM switches to for a
+; disk with a DOS1 boot sector (Zone Terra), the same way: its own jump
+; table at 4010h and its kernel's INIHRD (576Fh), DRIVES (5850h) and
+; INIENV (588Fh) calls.
 TRDskPatch:
 	MOVEM.L	D0-D3/A0-A2,-(SP)
 	MOVEQ	#0,D2			; pass 0: check, pass 1: write
@@ -6324,6 +6340,15 @@ TRDPat:
 	DC.W	2,$0010,18
 	DC.B	$C3,$59,$74,$C3,$9D,$77,$C3,$F9,$77,$C3,$1A,$78,$C3,$52,$7C,$C3,$13,$77
 	DC.B	$ED,$11,$C9,$ED,$12,$C9,$ED,$13,$C9,$ED,$14,$C9,$ED,$15,$C9,$C9,$00,$00
+	DC.W	3,$0010,18			; (5.8) bank 3: the DOS1 kernel
+	DC.B	$C3,$95,$74,$C3,$CB,$77,$C3,$0B,$78,$C3,$26,$78,$C3,$58,$7C,$C3,$47,$77
+	DC.B	$ED,$11,$C9,$ED,$12,$C9,$ED,$13,$C9,$ED,$14,$C9,$ED,$15,$C9,$C9,$00,$00
+	DC.W	3,$176F,3			; INIHRD
+	DC.B	$CD,$25,$77,$00,$00,$00
+	DC.W	3,$1850,3			; DRIVES
+	DC.B	$CD,$7B,$77,$ED,$10,$00
+	DC.W	3,$188F,3			; INIENV
+	DC.B	$CD,$A2,$77,$00,$00,$00
 	DC.W	0,$07D6,3
 	DC.B	$CD,$F1,$76,$00,$00,$00
 	DC.W	0,$08C6,3
@@ -7499,7 +7524,11 @@ DIRPrefs:
 	DC.B	5	; $18 - Drive A:
 	DC.B	4	; $19 - Drive B:
 	DC.W	0	; $1A - Retardo.
+	IFD	TURBOR	; $1C - Cantidad de RAM. (5.8) The turbo R build: 512 KB,
+	DC.B	2	; the FS-A1GT's RAM (ASO needs it; at 256 KB DOS2 says
+	ELSE		; "Not enough memory").
 	DC.B	1	; $1C - Cantidad de RAM.
+	ENDC
 	DC.B	0	; $1D - Chip de sonido.
 	DC.B	0	; $1E - DEL como Pausa.
 	DC.B	0	; $1F - Ask for Go?

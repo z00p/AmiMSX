@@ -24,6 +24,8 @@ JAPAN = 0x7A        # byte: Emulation > Japanese Machine (60 Hz): FFh = Japanese
                     # most games were written for). PiStorm only: 20% more emulation per second.
 SOUND = 0x1D        # byte: sound chip: 0 PSG, 1 SCC, 2 SCC+, 3 PSG+FM (MSX-Music by FMX; Konami SCC
                     # ROMs still get the SCC). FM is on only where there's CPU to spare.
+RAM = 0x1C          # byte: RAM gadget, 0-5 = 128/256/512/1024/2048/4096 KB. (5.8) 512 KB in the
+                    # Turbo R presets (the FS-A1GT's RAM; ASO needs it), the binary's default elsewhere.
 COLLIDE = 0x6C      # byte: the original "Sprites collisions ON (always)" hack: FFh makes every S#0
                     # read report a collision (IVDP0Spr). Real collision detection always runs. Keep 0.
 # 4.0 block after the credits string (PrefMask, PrefFilter, PrefDbuf, PrefMaskNoAuto,
@@ -45,8 +47,8 @@ PRESETS = [   # file name, badge text, badge colour, {offset: (format, value)}
     ("AGA 030",        "030",  (40, 150, 60),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 0), FREQ: ("B", 1), MASK: ("B", 0), NOAUTO: ("B", 0)}),
     ("AGA",            "AGA", (200, 40, 60),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0)}),
     ("RTG",            "RTG",  (30, 100, 200),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0)}),
-    ("Turbo R AGA",    "AGA", (200, 40, 60),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0), MACHINE: ("B", 3)}),
-    ("Turbo R RTG",    "RTG",  (30, 100, 200),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0), MACHINE: ("B", 3)}),
+    ("Turbo R AGA",    "AGA", (200, 40, 60),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0), MACHINE: ("B", 3), RAM: ("B", 2)}),
+    ("Turbo R RTG",    "RTG",  (30, 100, 200),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0), MACHINE: ("B", 3), RAM: ("B", 2)}),
 ]
 # (4.5) Extra ToolTypes: the RTG preset is the PiStorm one on an RTG screen (ToolType RTG,
 # WBToolTypes; the picture through Picasso96, the menu too). (5.1) The Turbo R presets are

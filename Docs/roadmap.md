@@ -2,6 +2,10 @@
 
 What is planned after 4.9. Plans, not promises: the order can change, and this file is updated with each release. Details of each problem are in `open_issues.md`; finished work moves to `CHANGES_4.x.md`.
 
+## Shipped in 5.8
+
+MSX turbo R fixes from a run of new turbo R games: 512 KB of RAM, Sound PSG+FM kept, the R800's VDP wait, DOS1 disks, the phantom drive B:, frames that mix screen modes. Line interrupts stay pending until S#1 is read (all machines). See `CHANGES_4.x.md`.
+
 ## Shipped in 5.7
 
 The big RTG menu at 1920x1080 or 1280x720 with title bar gadgets at the font's size, and the RTG screen mode choice (menu, RTGMODE=, saved). See `CHANGES_4.x.md`.
@@ -12,7 +16,7 @@ The WD2793 floppy controller behind the MSX Disk ROM (Philips-style, Slot 2): Sy
 
 ## Shipped in 5.5
 
-Joystick as Mouse and Mouse as MSX Mouse: an MSX mouse moved by the pad or by the Amiga mouse in port 1, for games that read the mouse themselves (MSX Legends). Open: a mouse in MSX port B drifts. See `CHANGES_4.x.md`.
+Joystick as Mouse and Mouse as MSX Mouse: an MSX mouse moved by the pad or by the Amiga mouse in port 1, for games that read the mouse themselves (MSX Legends). See `CHANGES_4.x.md`.
 
 ## Shipped in 5.4
 
@@ -70,9 +74,8 @@ The machine per game (MSX2, MSX2+ and turbo R games, ROMs and disks, File Hunter
 Done in 5.4: ASCII 16K-X up to 16 MB (Neon Horizon plays, MSX Legends reaches its title; 5.5's Joystick as Mouse takes it into the game), NEO-16 (Puzzle Mania XXXL plays), the mapper from the header signature, and the "Not enough memory for this ROM" message. Smoke test: 45 of 45 captures the same as before, normal and turbo R. Still open:
 
 1. **NEO-8:** the 8 KB-bank sibling in the same specification. No test title yet.
-2. **Puzzle Mania XXXS (SCREEN 0):** pictures repeat in bands. Not the mapper: the game changes R#4 (pattern table) from line interrupts every 24 lines in TEXT mode (checked in openMSX), and AmiMSX doesn't redraw TEXT mode per line. Dropped (z00p, 24 Nov): no other title needs per-line TEXT mode; pick it up again if one turns up.
-3. **Real hardware:** the 8 and 16 MB titles are only checked in WinUAE so far; an A1200 PiStorm check is still to do.
-4. **Not in scope for now:** Puzzle Mania XXXL's two 128 MB builds (MSX1, turbo R): 128 MB is more memory than any of our targets has free, corrupt pictures in openMSX 21 (the MSX1 build is listed for openMSX 22), and they would need loading from disk in pieces.
+2. **Real hardware:** the 8 and 16 MB titles are only checked in WinUAE so far; an A1200 PiStorm check is still to do.
+3. **Not in scope for now:** Puzzle Mania XXXL's two 128 MB builds (MSX1, turbo R): 128 MB is more memory than any of our targets has free, corrupt pictures in openMSX 21 (the MSX1 build is listed for openMSX 22), and they would need loading from disk in pieces.
 
 Done when each test title matches openMSX in WinUAE, the smoke set is unchanged and the titles play on an A1200 PiStorm.
 
@@ -108,6 +111,8 @@ Main window (a tester, 31 Oct): Machine: sits a little tight against the left of
 
 Overclock in steps (a tester, 12 Nov): on the PiStorm, Emulation > Speed > Overclock made Space Manbow very smooth (its own slowdown gone), but Nemesis 2 ran far too fast with it, much like fMSX's unthrottled build. The guide says Overclock keeps the frame rate, so first find out why Nemesis 2 speeds up (what it paces itself on). Then consider a milder setting: a fixed extra share of Z80 time per frame (say +10-25%) instead of all the time left over.
 
+Turbo R (z00p, 3 Dec 2026, after 5.8's A1200 check): Criterion's planet band on AGA ends about 16 dots short on the right, and on the A1200 it can take a lower band's horizontal scroll (the band slid sideways, frame to frame; not in WinUAE). PapaZero R's HUD can start a few lines low (its DI stretch drifts in phase). F-Nano 2 v1.03's course card is black. Criterion stage 2: sprites in the black band under the city and a pink block by the score, not yet compared with openMSX.
+
 ## Later
 
 - Speed work on the native AGA display.
@@ -115,3 +120,4 @@ Overclock in steps (a tester, 12 Nov): on the PiStorm, Emulation > Speed > Overc
 - RTG scanlines over the border (a tester, 31 Oct): while the MSX is running they only cover the middle of the picture, as the boot sequence shows; the border area should get them too.
 - Sound output options (Paula 8/14-bit, 16-bit AHI).
 - CD32 pads, a second reader (from Arnold/AmiPCEngine): Options gets a per-port choice, "CD32 pad" (today's reader, the default; right for the KTRL CD32) or "KTRL CD32+" (a "low clock" reader, which also suits the Mega Multi, whose Start and C are dead in CD32 mode). Detection from the pad's ID bits proved unreliable, so it's a setting, saved in the prefs, behind a NO_ build switch. The shared routine is the emu-dev-docs CD32 kit 2 (kits/cd32pad/cd32read.s; credit Afrotechmods / FAmiga).
+- TC8566AF floppy controller for the turbo R (a tester, 30 Nov): the FS-A1GT's own controller, so its disk ROM runs unpatched (today AmiMSX traps the ROM's disk calls in banks 0-2). It would cover the DOS1 half of the ROM (bank 3: Zone Terra's DOS1 boot sector ends up there) and software that drives the controller directly (SymbOS, custom loaders). A different chip from the WD2793 of 5.6, but its hooks, slot routing and disk image layer carry over.

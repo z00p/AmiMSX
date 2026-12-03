@@ -273,14 +273,16 @@ POINTWX:
 	BCS	IN98CONW
 	BMI.S	IN98W2
 	DARBITW	0
-	RTS
-IN98W2:
-	MOVEQ	#0,D1
-	DARBITW	2
-	RTS
+	AND.L	#$FF,D1			; (5.8) The byte only: X's upper bits
+	RTS				; were left in D1 (its high word 1 from
+IN98W2:					; VRAM 10000h on), and the core's next
+	MOVEQ	#0,D1			; RET or JP adds all of D1 to the PC's
+	DARBITW	2			; pointer (F-Nano 2's race: the R800 ran
+	RTS				; on 64 KB away and froze).
 IN98CONW:
 	BMI.S	IN98W4
 	DARBITW	4
+	AND.L	#$FF,D1			; (5.8) As above.
 	RTS
 IN98W4:
 	MOVEQ	#0,D1

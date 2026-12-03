@@ -1,10 +1,10 @@
 @database AmiMSX Emulator.
-@version $VER: AmiMSX.guide 5.7 (30.11.2026)
+@version $VER: AmiMSX.guide 5.8 (3.12.2026)
 @font topaz.font 8
 
 @node MAIN "AmiMSX Emulator."
                         <=------------------------=>
-                           AmiMSX Emulator v5.7
+                           AmiMSX Emulator v5.8
                           ( 25.11.2026 - Freeware )
                         <=------------------------=>
                             for AMIGA computers.
@@ -296,7 +296,8 @@ as the MSX2+.  Without the kanji font, kanji characters are blank.
       when the turbo R is chosen.
 
     - Sound:  PCM plays only with Sound set to PSG+FM (as in the AGA and
-      RTG presets).
+      RTG presets).  On the turbo R, PSG+FM stays for every cartridge, as
+      its FM is built in.
 
     - Most turbo R games are disks that boot MSX-DOS 2.  Some only read
       the keyboard (S.T.G.):  Input > Joystick as Cursor Keys moves with
@@ -309,22 +310,20 @@ as the MSX2+.  Without the kanji font, kanji characters are blank.
 @{fg text}    -----------------
 
     - Too slow on a 68030:  AmiMSX Turbo R is for PiStorm and BigMig.
-    - Zone Terra:  stays on a blue screen.
-    - F-Nano 2:  black screen.
-    - The Rise (demo):  greens show cyan, the player sprite is missing,
-      and the second PSG is not emulated.
+    - Criterion:  on AGA the planet band at the top of the title ends
+      short on the right, and on a real A1200 it can shift sideways
+      from frame to frame.
+    - PapaZero R:  in some frames the score bar starts a few lines low.
+    - F-Nano 2:  the course card before a race is black.
+    - The Rise (demo):  its second PSG (an add-on at ports 10h/11h, not
+      part of the FS-A1GT) is not emulated.
     - Superiority Fighters:  Register mode waits for a microphone (PCM
       recording is not emulated).
     - No MIDI, and no speed difference between the R800's ROM and DRAM
       modes.
     - Once, a key kept repeating at the MSX-DOS prompt (not reproduced).
-    - ZeroNoHoukouR:  sprites are missing in some frames.
-    - Illusion City:  the borders of the menu boxes have the wrong
-      colours.
-    - ASO:  MSX-DOS 2 does not boot with 512 KB of RAM, and 256 KB is
-      too little for the game.
-    - BASIC:  the CALL KANJI screen is blank.  Earth (1996):  black
-      screen.
+    - BASIC:  the CALL KANJI screen is drawn small in the top-left
+      corner.
 
     Please report others as issues on GitHub:
 https://github.com/z00p/AmiMSX/issues
@@ -1249,7 +1248,8 @@ PSG+FM is only for games with FM.  Mono and Stereo keep the noise.  (See
 @{"Emulation Menu" link MenuOpt}.)  Without game settings, a cartridge that has no "OPLL" in it runs on
 the PSG, and your setting comes back when it is taken out.  A compressed
 game could be caught by this: choose PSG+FM and Save Game Settings.
-Konami SCC cartridges still get the SCC, DEVA apart.
+Konami SCC cartridges still get the SCC, DEVA apart.  On the turbo R
+machine PSG+FM stays for every cartridge, as its FM is built in.
 
     MSX-Music ROM:  AmiMSX shows games the MSX-Music ID, but not the
 ROM's own music driver, and a few games need that (R-Type's FM

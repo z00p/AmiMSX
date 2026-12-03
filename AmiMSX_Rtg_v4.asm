@@ -1011,6 +1011,13 @@ RtgUS:	MOVE.B	D1,RfBotM
 	MOVE.B	MSplitTop,D1
 	BSR.S	RtgMOk
 	BNE.S	RtgUA
+	IFD	TURBOR
+	TST.W	MSplitL2		; (turbo R) And the end mode below a
+	BEQ.S	RtgUY			; second split (RtgFrame).
+	MOVE.B	REGS+ScrModo,D1
+	BSR.S	RtgMOk
+	BNE.S	RtgUA
+	ENDC
 RtgUY:	ST	RtgNow
 	CLR.W	RtgHold
 	BRA.S	RtgUP
@@ -1831,8 +1838,8 @@ POINTV:	CMP.L	#MODO5DATS,REGS+MSXVideoMode
 	BNE.L	POINTA2
 	AND.L	#$1FFFF,D1
 	MOVE.B	(DIRVRAM.L,D1.L),D1
-	AND.W	#$FF,D1
-	RTS
+	AND.L	#$FF,D1			; (5.8) .L: D1's high word 0 (it kept
+	RTS				; the address's bit 16, see IN98W2)
 
 ; OUT98A/OUT98AT (SCREEN 5, layout Modo5Dats) with Rtg5Dir: the byte is in
 ; VRAM (CRAM98A); the planes (5 bit-field writes to chip RAM) wait, the block
@@ -2266,7 +2273,18 @@ RtgFrEvX:
 	CMP.W	D1,D7
 	BCC.S	RtgFrM
 	MOVE.B	MSplitTop,D0
-RtgFrM:	MOVE.B	D0,RfMode
+RtgFrM:
+	IFD	TURBOR
+	MOVE.W	MSplitL2,D1		; (turbo R) Below a second mode split
+	BEQ.S	RtgFrM2			; (MODESW): the frame's end mode (F-Nano
+	MOVE.B	MS2R1,RfR1		; 2: SCREEN 3 under SCREEN 5); above it
+	CMP.W	D1,D7			; R#1 as it was there (sprite size, MAG).
+	BCS.S	RtgFrM2
+	MOVE.B	DVDP1(A3),RfR1
+	MOVE.B	REGS+ScrModo,D0
+RtgFrM2:
+	ENDC
+	MOVE.B	D0,RfMode
 	CMP.B	#7,D0
 	SEQ	RfG7			; (G7 colours in the line: RtgPut)
 	AND.W	#$1F,D0			; (4.6) Wide (512 dots), the sprite tables.

@@ -437,8 +437,10 @@ TSPLITCHK:	MACRO
 \@t:	MOVE.W	D1,TSplit
 	SEGEND				; (The playfield may be below it.)
 	OR.B	#$01,(TabRasCMDS.L,D1.W)
-	TST.B	RtgOn			; (4.5) RTG reads the line's R#2/R#23 from
-	BEQ.S	\@r			; TabRasDATA: this line's, not a stale one.
+	IFND	TURBOR			; (turbo R: AGA too, AcCoRutGBY5 reads them
+	TST.B	RtgOn			; for a SCREEN 5 band; F-Nano 2's R#4 at
+	BEQ.S	\@r			; line 31.) (4.5) RTG reads the line's
+	ENDC				; R#2/R#23 from TabRasDATA, not stale ones.
 	MOVE.B	DVDP2(A3),(TabRasDATA+1.L,D1.W*8)
 	IFC	'\1','DVDP2'		; (R#2's own split: D2, the new value;
 	MOVE.B	D2,(TabRasDATA+1.L,D1.W*8)	; DVDP2 is written after)
@@ -638,7 +640,11 @@ MODESW:	MACRO
 	CMP.W	#191,D1
 	BCC	\@ns
 	TST.W	MSplitL
+	IFD	TURBOR
+	BNE	\@s2			; (turbo R) A second one: \@s2.
+	ELSE
 	BNE	\@ns
+	ENDC
 	ADDQ.W	#1,D1
 	MOVE.W	D1,MSplitL
 	OR.B	#$01,(TabRasCMDS.L,D1.W)
@@ -665,6 +671,26 @@ MODESW:	MACRO
 	BRA.S	\@pd
 \@np:	SF	BMSPair
 \@pd:	MOVE.B	#3,MSplitSeen
+	IFD	TURBOR
+	BRA.S	\@ns
+\@s2:	ADDQ.W	#1,D1			; (turbo R) Another change in the split's
+	CMP.W	MSplitL,D1		; own line: the VDP shows the line in the
+	BNE.S	\@s2b			; mode set by then, so it is the mode
+	MOVE.B	MsNewW+1,RtgMsBot	; below (PapaZeroR: SCREEN 3 to SCREEN 5
+	BRA.S	\@ns			; via SCREEN 1, R#1 then R#0, one line).
+\@s2b:	TST.W	MSplitL2		; The frame's second mode split
+	BNE.S	\@ns			; (F-Nano 2's race: SCREEN 4, 5, then 3;
+	CMP.W	MSplitL,D1		; MCBSet): its line, the mode above it,
+	BLS.S	\@ns			; and the line's R#2/R#23 for the pointer
+					; event there (AGA and RTG).
+	MOVE.W	D1,MSplitL2
+	MOVE.B	MsOld,MS2Top
+	MOVE.B	DVDP1(A3),MS2R1		; (R#1 above it, if R#0 switched)
+	OR.B	#$01,(TabRasCMDS.L,D1.W)
+	MOVE.B	DVDP2(A3),(TabRasDATA+1.L,D1.W*8)
+	MOVE.B	VDPLinY(A3),(TabRasDATA+4.L,D1.W*8)
+	MOVE.B	#3,MSplitSeen
+	ENDC
 \@ns:
 	TST.B	MSplitSeen
 	BEQ.S	\@full
@@ -727,9 +753,9 @@ CodeLo:
 VAMOS:
 	JMP	ANEM
 	IFD	TURBOR			; (5.1) the turbo R build ships as "AmiMSX Turbo R"
-	DC.B	"$VER:AmiMSX Turbo R Emulator v5.7 ("
+	DC.B	"$VER:AmiMSX Turbo R Emulator v5.8 ("
 	ELSE
-	DC.B	"$VER:AmiMSX Emulator v5.7 ("
+	DC.B	"$VER:AmiMSX Emulator v5.8 ("
 	ENDC
 	INCLUDE	"buildid.i"		; (4.0) build date and commit (build.sh)
 	DC.B	")",0,0
@@ -7087,7 +7113,8 @@ R8MULWSP:
 	MOVE.W	D0,D1			; (D0.W = SP)
 R8MwGo:	MULU.W	D1,D4			; DE:HL = HL * rr
 	MOVE.L	D4,D1
-	SWAP	D1
+	CLR.W	D1			; (D1 high word 0 after a handler:
+	SWAP	D1			; LD rr,(nn) and CogePag add all of D1)
 	MOVE.W	D1,D6			; DE = high word
 	AND.L	#$FFFF,D4		; HL = low word
 	AND.B	#$F0,D3			; S P/V Z C clear
@@ -8255,6 +8282,24 @@ IND:
 	SUBBZ	2
 	Otra	16
 
+	IFD	TURBOR
+OUTI:
+	CogePag	D4,A4
+	MOVE.B	D5,D2
+	MOVE.B	(A4),D1
+	JSR	([OUTS-$400.W,PC,D2.W*4])	; Salta a puntero de emulaci�n.
+	ADDQ.W	#1,D4
+	MOVE.B	D5,D2
+	SUB.W	D2,D5
+	BEQ.S	OUTIfZ
+	AND.B	#$FB,D3
+	MOVE.B	D2,D5
+	Otra	16
+OUTIfZ:
+	OR.B	#$04,D3
+	MOVE.B	D2,D5
+	Otra	16
+	ELSE
 OUTI:
 	CogePag	D4,A4
 	ADDQ.W	#1,D4
@@ -8272,7 +8317,26 @@ OUTIfZ:
 	MOVE.B	(A4),D1
 	JSR	([OUTS-$400.W,PC,D2.W*4])	; Salta a puntero de emulaci�n.
 	Otra	16
+	ENDC
 
+	IFD	TURBOR
+OUTD:
+	CogePag	D4,A4
+	MOVE.B	D5,D2
+	MOVE.B	(A4),D1
+	JSR	([OUTS-$400.W,PC,D2.W*4])	; Salta a puntero de emulaci�n.
+	SUBQ.W	#1,D4
+	MOVE.B	D5,D2
+	SUB.W	D2,D5
+	BEQ.S	OUTDfZ
+	AND.B	#$FB,D3
+	MOVE.B	D2,D5
+	Otra	16
+OUTDfZ:
+	OR.B	#$04,D3
+	MOVE.B	D2,D5
+	Otra	16
+	ELSE
 OUTD:
 	CogePag	D4,A4
 	SUBQ.W	#1,D4
@@ -8290,6 +8354,7 @@ OUTDfZ:
 	MOVE.B	(A4),D1
 	JSR	([OUTS-$400.W,PC,D2.W*4])	; Salta a puntero de emulaci�n.
 	Otra	16
+	ENDC
 
 ; (4.7) Block instructions, interruptible. A Z80 runs LDIR, CPIR, INIR,
 ; OTIR (and the D forms) a step at a time: after each step that leaves the
@@ -12451,7 +12516,11 @@ INS:
 	DC.L	InXX,InXX,InXX,InXX,InXX,InXX,InXX,InXX		; 80
 	DC.L	InXX,InXX,InXX,InXX,InXX,InXX,InXX,InXX		; 88
 	DC.L	IN90,InXX,InXX,InXX,InXX,InXX,InXX,InXX		; 90
+	IFD	TURBOR
+	DC.L	R8VI98,R8VI99,R8VI9A,R8VI9B,InXX,InXX,InXX,InXX	; 98 (R8VIO)
+	ELSE
 	DC.L	IN98,IN99,InXX,InXX,InXX,InXX,InXX,InXX		; 98
+	ENDC
 	IFD	TURBOR
 	DC.L	INA0,INA1,INA2,InXX,INA4,INA5,InXX,T8INA7		; A0
 	ELSE
@@ -12502,7 +12571,11 @@ OUTS:
 	DC.L	OutXX,OutXX,OutXX,OutXX,OutXX,OutXX,OutXX,OutXX	  ; 80
 	DC.L	OutXX,OutXX,OutXX,OutXX,OutXX,OutXX,OutXX,OutXX	  ; 88
 	DC.L	OUT90,OUT91,OutXX,OutXX,OutXX,OutXX,OutXX,OutXX	  ; 90
+	IFD	TURBOR
+	DC.L	R8VO98,R8VO99,R8VO9A,R8VO9B,OutXX,OutXX,OutXX,OutXX ; 98 (R8VIO)
+	ELSE
 	DC.L	OUT98,OUT99a,OUT9Aa,OUT9B,OutXX,OutXX,OutXX,OutXX ; 98
+	ENDC
 	IFD	TURBOR
 	DC.L	OUTA0,OUTA1,OutXX,OutXX,OUTA4,OUTA5,OutXX,OutXX	  ; A0
 	ELSE
@@ -12530,6 +12603,115 @@ OUTS:
 	DC.L	OutXX,OutXX,OutXX,OutXX,T8OUTFC,T8OUTFD,T8OUTFE,T8OUTFF	  ; F8
 	ELSE
 	DC.L	OutXX,OutXX,OutXX,OutXX,OUTFC,OUTFD,OUTFE,OUTFF	  ; F8
+	ENDC
+	IFD	TURBOR
+; (turbo R) The VDP ports' switched handlers (DREGIN98, DREGOUT98/99/9A:
+; screen modes, the 99h/9Ah byte pairs). INS/OUTS hold the R8VIO stubs
+; for 98h-9Bh, which jump through these.
+	CNOP	0,4
+VioTab:	DC.L	IN98,OUT98,OUT99a,OUT9Aa
+; (turbo R) VDP port timing in R800 mode (openMSX VDPIODelay, from
+; measurements on a real turbo R): the S1990 holds the R800 until 62 ticks
+; of 7.16 MHz (8.7 us) have passed since its last access to ports 98h-9Bh.
+; The Z80 is not held. In counter units (R800 mode: a line's 456 ticks are
+; 397 units, see MiraInterBuc) the gap is 54. R8VIO, on each such IN/OUT:
+; the time is the instruction's start (CurLine, the cycles left); a hold
+; comes off the line's cycles. When the hold runs past the line end with
+; interrupts off (DI: no interrupt can come between), the access belongs
+; to a later line: VioYield puts the PC back on the instruction (every
+; IN/OUT that reaches these ports is 2 bytes; OUTI/OUTD move HL and B
+; after the port as OTIR does) and takes the line end, and the instruction
+; runs again there. With interrupts on the access stays at the
+; instruction's line (an interrupt must not come between the hold and the
+; access). ASO: its line interrupt handler sets R#9 LN = 0 just past line
+; 192, so the display does not end (overscan) and the HUD below shows;
+; without the hold the write landed at line 189 and ended it at 192.
+; No stack (the Z80 core's A7); D1 (the byte), D2 (its high word: the
+; 99h latch) and the flags are kept: OUT99b tests the byte's N as the
+; I/O instruction's MOVE to D1 left it.
+R8LINE=397
+VIOGAP=54				; 62 x 397 / 456
+R8VIO:	MACRO
+	MOVE.W	CCR,VioCC
+	TST.B	R800Mode
+	BEQ.W	\@x
+	MOVEM.L	D1-D2,VioSv
+	MOVEQ	#0,D1
+	MOVE.W	CurLine(A3),D1
+	CMP.W	#255,D1			; The frame's last line runs to the
+	BNE.S	\@l			; frame end.
+	MOVE.L	#VPeriodNTSC*R8LINE,D1
+	BTST	#1,DVDP9(A3)
+	BEQ.S	\@f
+	MOVE.L	#VPeriodPAL*R8LINE,D1
+	BRA.S	\@f
+\@l:	ADDQ.W	#1,D1
+	MULU.W	#R8LINE,D1
+\@f:	MOVE.W	(A3),D2			; The cycles left (an EI's forced line
+	TST.B	EIForce			; end, MiraInterEI: those it put aside
+	BEQ.S	\@e			; count, as HRVRB).
+	ADD.W	EISave,D2
+\@e:	EXT.L	D2
+	SUB.L	D2,D1			; Now: units into the frame.
+	MOVE.L	D1,D2
+	SUB.L	VioLast,D2		; Since the last access (MiraInter0
+	BMI.S	\@n			; moves it back a frame each frame).
+	SUB.L	#VIOGAP,D2
+	BPL.S	\@n			; The gap has passed.
+	ADD.W	D2,(A3)			; Held for the rest of it...
+	BPL.S	\@k
+	TST.B	IFF(A3)			; ...past the line end, interrupts off:
+	BEQ.W	\@y			; the access is in the next line.
+\@k:	SUB.L	D2,D1			; The access at last + gap.
+\@n:	MOVE.L	D1,VioLast
+	MOVEM.L	VioSv,D1-D2
+	BRA.S	\@x
+\@y:	MOVEM.L	VioSv,D1-D2
+	JMP	VioYield
+\@x:	MOVE.W	VioCC,CCR		; The caller's flags (OUT99b: BMI).
+	ENDM
+	CNOP	0,4
+R8VI98:	R8VIO
+	JMP	([VioTab])
+	CNOP	0,4
+R8VI99:	R8VIO
+	JMP	IN99
+	CNOP	0,4
+R8VI9A:	R8VIO				; (no VDP read port: FFh, but held)
+	JMP	InXX
+	CNOP	0,4
+R8VI9B:	R8VIO
+	JMP	InXX
+	CNOP	0,4
+R8VO98:	R8VIO
+	JMP	([VioTab+4])
+	CNOP	0,4
+R8VO99:	R8VIO
+	JMP	([VioTab+8])
+	CNOP	0,4
+R8VO9A:	R8VIO
+	JMP	([VioTab+12])
+	CNOP	0,4
+R8VO9B:	R8VIO
+	JMP	OUT9B
+; The held access in a later line: drop the handler's return (the I/O
+; instruction's JSR), the PC back to the instruction, its opcode fetched
+; again as Otra does, and the line end (the counter is negative). As
+; BLKYLD. D1's high word stays 0, D2's is the latch.
+	CNOP	0,4
+VioYield:
+	ADDQ.L	#4,A7
+	MOVE.W	A5,D1
+	SUB.W	(A7),D1			; Z80 address after the instruction
+	SUBQ.W	#2,D1			; back to its first byte
+	CogePag	D1,A5
+	LEA	Restas(A3,D1.W*8),A7
+	MOVE.B	(A5)+,D2
+	JMP	(MiraInter-Regs.W,A3)
+	CNOP	0,4
+VioLast:	DC.L	0		; The last access, units into the frame.
+VioSv:		DS.L	2
+VioCC:		DC.W	0
 	ENDC
 ********************************************************************
 
@@ -12682,7 +12864,17 @@ FINSPR2=INISPR2
 ModoTxt:
 	MOVE.L	(A7)+,RetOut(A3)
 
+	IFD	TURBOR			; (turbo R) A mode-split regime keeps the
+	TST.B	MSplitSeen		; render's 32-bit fetch, as ModoTxt4 does
+	BEQ.S	MTFmKF			; (F-Nano 2: SCREEN 3 below SCREEN 5 in a
+	CMP.W	#$000D,MCAGA+2		; SCREEN 5 render, MCBSet). A text-mode
+	BEQ.S	MTFmK			; render puts $0003 back (MCBSet).
+MTFmKF:
+	ENDC
 	MOVE.W	#$0003,MCAGA+2
+	IFD	TURBOR
+MTFmK:
+	ENDC
 	MOVEM.L	D0-D2/A0-A1,BUFER(A3)
 	LEA	DIRSPRITES,A0
 	JSR	CREASPRITES
@@ -15259,6 +15451,12 @@ PR5List:
 	MOVE.W	D0,24(A0)
 NoInterlaz5:
 ; -=-=-
+	IFD	TURBOR
+	TST.B	MCBOn			; (turbo R) SCREEN 3 below (MCBSet): the
+	BEQ.S	PR5Spr2			; sprites in its mode 1, as PRINT3.
+	JMP	PR5MCSp
+PR5Spr2:
+	ENDC
 
 	BRA	SPRMODE5
 
@@ -16912,7 +17110,7 @@ vLMCMDESX:
 	BNE.S	vLMCMCON0
 
 	MOVE.W	DVDPSX(A3),DVDPSX2(A3)
-	MOVE.W	DVDPNX(A3),CONTA2CX(A3)
+	MOVE.W	CONTA3CX(A3),CONTA2CX(A3)	; (5.8) (LMCM)
 
 
 	MOVEQ	#1,D0
@@ -17054,6 +17252,12 @@ ACTUTODO2:
 
 	CNOP	0,8
 PRINT3:
+	IFD	TURBOR
+	TST.B	MCBOn			; (turbo R) A SCREEN 4/5/3 frame renders
+	BEQ.S	PRINT3n			; as SCREEN 5 (MCBSet).
+	JMP	PRINT5
+PRINT3n:
+	ENDC
 	MOVEQ	#0,D1
 	MOVE.B	MCAGA+10,D1
 	LSL.W	#1,D1
@@ -20245,10 +20449,17 @@ INSTR:			; $800(A3)
 	DS.L	20
 ;   ---------------------------------------------------------------------
 
+	IFD	TURBOR
+DREGIN98=VioTab-REGS
+DREGOUT98=(VioTab+4)-REGS
+DREGOUT99=(VioTab+8)-REGS
+DREGOUT9A=(VioTab+12)-REGS
+	ELSE
 DREGIN98=(INS+($98*4))-REGS
 DREGOUT98=(OUTS+($98*4))-REGS
 DREGOUT99=(OUTS+($99*4))-REGS
 DREGOUT9A=(OUTS+($9A*4))-REGS
+	ENDC
 
 ;   ---------------------------------------------------------------------
 ;  -=====================================================================-
@@ -20260,7 +20471,7 @@ DREGOUT9A=(OUTS+($9A*4))-REGS
 
 	CNOP	0,4
 ; Line interrupt line reached: FH (S#1 bit 0). With IE1 on (R#0 bit 4) it
-; stays up to 7 lines or until S#1 is read, and requests the interrupt.
+; stays up until S#1 is read and requests the interrupt (FastInterRun).
 ; With IE1 off it only shows during the matching line, as in openMSX:
 ; Jailbreak polls FH with IE1 off right after setting R#19, while Zanac EX's
 ; VBlank handler must not see a match from line 208 (it would take its
@@ -20335,6 +20546,15 @@ MiraInterEIV:
 	JMP	([A3,D2.W*8])		; Vuelta al Z-80 emul.
 
 MiraInter0:
+	IFD	TURBOR			; (turbo R) R8VIO's last VDP access
+	CMP.L	#-VPeriodPAL*R8LINE,VioLast ; counts from the frame start:
+	BLT.S	MI0Vio			; back a frame (no further than that).
+	SUB.L	#VPeriodNTSC*R8LINE,VioLast
+	BTST	#1,DVDP9(A3)
+	BEQ.S	MI0Vio
+	SUB.L	#(VPeriodPAL-VPeriodNTSC)*R8LINE,VioLast
+MI0Vio:
+	ENDC
 	IFD	SNAPLIVE
 	TST.W	SnapLvN
 	BEQ.S	MI0NoLive
@@ -20503,8 +20723,15 @@ EsModoPal:
 FastInterRun:
 	TST.B	PetInt38(A3)
 	BEQ	InterRunV
-
-	SUBQ.B	#1,PetInt38(A3)
+	BTST	#4,DVDP0(A3)		; IE1 on: FH and the request stay up until
+	BNE	InterRun		; S#1 is read (the V9938 holds INT; openMSX's
+					; irqHorizontal), however long the Z80 runs
+					; with interrupts off. They expired after
+					; 7 lines: PapaZeroR's main loop has a
+					; 22-24 line DI stretch, and when it covered
+					; the HUD split's line (159) the split was
+					; lost, SCREEN 3 to the bottom that frame.
+	SUBQ.B	#1,PetInt38(A3)		; IE1 off: FH during its own line only.
 	BNE.S	FaInRuCon
 	BCLR	#0,DVDPS1(A3)		; Quita Petici�n de Interrupci�n Horizontal.
 	TST.B	PetInt38+1(A3)
@@ -21068,6 +21295,9 @@ RendDone:
 	BEQ.S	NoSnapDo
 	JSR	KeySnapDo
 NoSnapDo:
+	IFD	TURBOR
+	JSR	MCBEnd			; (turbo R) The frame's mode back (MCBSet).
+	ENDC
 	IFD	PERF
 	JSR	PerfStamp		; D: VDP render done.
 	MOVE.L	PerfNow,PerfD
@@ -21109,6 +21339,9 @@ E1FEdX:
 	ENDC
 	ENDC
 RefrCon:
+	IFD	TURBOR
+	JSR	MCBEnd			; (turbo R) The frame's mode back (MCBSet).
+	ENDC
 	SUBQ.W	#1,Refresh
 	TST.B	RtgNow			; (4.5) RTG frame skipped: its line
 	BEQ.S	RefrNoRtg		; events used up all the same.
@@ -22039,8 +22272,18 @@ LMCM:
 
 	MOVE.L	A4,MODOPantV7
 
+; (5.8) NX 0 is the full width and NY 0 the full height, as LMMC does
+; (LMMCNoCeroX): NX = 512 (R#41 = 02h) masks to 0 in SCREEN 7 and the row
+; counter ran 65536 reads, so CE never cleared (Earth, Sub ROM COPY to an
+; array). CONTA3CX keeps the row length for the next rows (IVDP7).
 	MOVE.W	DVDPNX2(A3),CONTA2CX(A3)
+	BNE.S	LmcmNX
+	MOVE.W	$0C(A4),CONTA2CX(A3)
+LmcmNX:	MOVE.W	CONTA2CX(A3),CONTA3CX(A3)
 	MOVE.W	DVDPNY2(A3),CONTA2C(A3)
+	BNE.S	LmcmNY
+	MOVE.W	$0E(A4),CONTA2C(A3)
+LmcmNY:
 
 	BRA	V2EMAL
 
@@ -25038,6 +25281,12 @@ IMPSPR2:
 ;;	LEA	BUFERSPR2(PC),A5
 ;;	LEA	SPRIT0+16,A6
 
+	IFD	TURBOR
+	TST.B	MCBOn			; (turbo R) A SCREEN 4/5/3 frame: the
+	BEQ.S	IMPSPR2o		; lines above the SCREEN 3 band only.
+	JMP	MCBSp2
+IMPSPR2o:
+	ENDC
 	TST.B	BandOn			; Multiplexed sprites: by bands.
 	BEQ.S	IMPSPR2n
 	TST.W	BandN
@@ -25045,6 +25294,7 @@ IMPSPR2:
 	JMP	IMPSPR2B
 IMPSPR2n:
 	SF	BandPass
+IMPSPR2m:				; (MCBSp2: BandPass set.)
 	LEA	SPR2TABLA(PC),A1
 	LEA	REGS,A3
 ; ---
@@ -26459,7 +26709,13 @@ MIRAUNI:MACRO
 	MOVE.L	#DISKIOREQ0,BDISKIOREQ
 	AND.W	#$0001,\1
 	TST.B	(UNIDADES.W,PC,\1.W)
-	BEQ	ERNODISCO
+	BNE.S	\@H
+	TST.W	\1			; (5.8) No drive B but a drive A: B: is the
+	BEQ	ERNODISCO		; phantom drive, the same physical drive as
+	TST.B	UNIDADES		; A: (as a real one-drive MSX, where DRIVES
+	BEQ	ERNODISCO		; counts it too); its calls go to drive A
+	BRA.S	\@			; (no "insert disk for B:" prompt).
+\@H:
 	LSR.B	#1,\1
 	BCC.S	\@
 	MOVE.L	#DISKIOREQ1,BDISKIOREQ
@@ -26467,20 +26723,74 @@ MIRAUNI:MACRO
 	ENDM
 
 ED10:				; DRIVES  $????
+; (5.8) As the real disk ROMs: one physical drive is two logical
+; drives (A: and the phantom B:), one only with CTRL held (KEY row 6
+; bit 1 low). F-Nano 2 v1.03 maps page 1 with the drive count _SELDSK
+; returns (2 on the FS-A1GT); AmiMSX said 1.
 	SF	D4
 	CMP.W	#4,UNIDADA
 	BEQ.S	NOMASDR0
 	ADDQ.B	#1,D4
 NOMASDR0:
-	CMP.W	#4,UNIDADB
-	BEQ.S	NOMASDR
 	BTST	#1,KEY+6(A3)
+	BEQ.S	NOMASDR
+	TST.B	D4
 	BEQ.S	NOMASDR
 	ADDQ.B	#1,D4
 NOMASDR:
 	Otra2
 
 ; -==================================================================-
+
+; (5.8) DSKIO's page 1: a transfer to 4000h-7FFFh goes to the RAM DOS
+; keeps in RAMAD1 (F342h), as a real driver does it (ENASLT RAMAD1 + XFER),
+; not to what the primary slot shows in page 1 during the call. In the
+; normal build slot 3 (the RAM) never holds the disk ROM, so its page 1
+; rows were the RAM; on the turbo R the GT's disk ROM is 3-2, slot 3's
+; page 1 is that ROM during DSKIO and the sectors were lost (R2_io: DOS1
+; loads the 33 KB IO.COM through 4000h-7FFFh). Sets PagRead/PagWrite of
+; 4000h-7FFFh; trashes D1/D2/A0/A1/A4 (turbo R build), no stack.
+DSKP1:	MACRO
+	IFND	TURBOR
+	MOVE.L	SLOT3+(1*8)+0,PagRead+(2*4)(A3)
+	MOVE.L	SubSLOT3+(1*8)+0,PagRead+(3*4)(A3)
+	MOVE.L	SLOT3+(1*8)+4,PagWrite+(2*4)(A3)
+	MOVE.L	SubSLOT3+(1*8)+4,PagWrite+(3*4)(A3)
+	ELSE
+	LEA	SLOT3+(1*8),A0
+	LEA	SubSLOT3+(1*8),A1
+	TST.B	TRHw
+	BEQ.S	\@X
+	MOVE.L	PagRead+(7*4)(A3),A4
+	ADD.L	#$F342,A4
+	MOVEQ	#0,D1
+	MOVE.B	(A4),D1			; RAMAD1: E000SSPP
+	MOVE.W	D1,D2
+	AND.W	#3,D2			; primary slot
+	CMP.W	#3,D2
+	BEQ.S	\@E3
+	TST.W	D2
+	BNE.S	\@P
+	TST.B	ExpSlot0
+	BEQ.S	\@P
+	LEA	ExpA+(1*8),A0		; slot 0 expanded: its sub-slot's rows
+	BRA.S	\@S
+\@E3:	LEA	ExpA+128+(1*8),A0	; slot 3: its sub-slot's rows
+\@S:	AND.W	#$0C,D1
+	LSL.W	#3,D1			; sub-slot * 32
+	ADD.W	D1,A0
+	LEA	ExpB-ExpA(A0),A1
+	BRA.S	\@X
+\@P:	LSL.W	#5,D2			; not expanded: the primary slot's rows
+	LEA	SLOTS+8(A3),A0
+	ADD.W	D2,A0
+	LEA	SUBSLOTS-SLOTS(A0),A1
+\@X:	MOVE.L	(A0),PagRead+(2*4)(A3)
+	MOVE.L	(A1),PagRead+(3*4)(A3)
+	MOVE.L	4(A0),PagWrite+(2*4)(A3)
+	MOVE.L	4(A1),PagWrite+(3*4)(A3)
+	ENDC
+	ENDM
 
 ED11:				; DSKIO   $4010
 ;	ST	ACTUPANT
@@ -26521,10 +26831,7 @@ rSIDLed:				; freeze (Gradius III Legends: shots shifted).
 	MOVE.L	PagRead+(3*4)(A3),PUNTER+4
 	MOVE.L	PagWrite+(2*4)(A3),TIPOST
 	MOVE.L	PagWrite+(3*4)(A3),TIPOST+4
-	MOVE.L	SLOT3+(1*8)+0,PagRead+(2*4)(A3)
-	MOVE.L	SubSLOT3+(1*8)+0,PagRead+(3*4)(A3)
-	MOVE.L	SLOT3+(1*8)+4,PagWrite+(2*4)(A3)
-	MOVE.L	SubSLOT3+(1*8)+4,PagWrite+(3*4)(A3)
+	DSKP1
 
 	BTST	#0,D3
 	BNE	rGRABAR		; ES GRABAR.
@@ -27069,10 +27376,7 @@ WBON:
 	MOVE.L	PagRead+(3*4)(A3),PUNTER+4
 	MOVE.L	PagWrite+(2*4)(A3),TIPOST
 	MOVE.L	PagWrite+(3*4)(A3),TIPOST+4
-	MOVE.L	SLOT3+(1*8)+0,PagRead+(2*4)(A3)
-	MOVE.L	SubSLOT3+(1*8)+0,PagRead+(3*4)(A3)
-	MOVE.L	SLOT3+(1*8)+4,PagWrite+(2*4)(A3)
-	MOVE.L	SubSLOT3+(1*8)+4,PagWrite+(3*4)(A3)
+	DSKP1
 
 	MOVE.W	#$01A0,Int_VDN
 	MOVE.W	#$01A0,Int_VD0
@@ -28629,9 +28933,14 @@ L0Prep:
 	IFD	NOL0			; (debug: the 4.1.2 behaviour)
 	RTS
 	ENDC
-	IFD	TURBOR			; (turbo R) Line 0 from SCREENP (G3TPrep):
-	TST.B	G3TOn			; not a page's block.
-	BNE	L0PrX
+	IFD	TURBOR			; (turbo R) Line 0 from SCREENP (G3TPrep,
+	TST.B	G3TOn			; MCBDraw's band at the top): not a
+	BNE	L0PrX			; page's block.
+	TST.B	MCBOn
+	BEQ.S	L0PrT
+	TST.W	MCBLo
+	BEQ	L0PrX
+L0PrT:
 	ENDC
 	TST.B	BMSOn
 	BNE	L0PrX
@@ -28838,42 +29147,44 @@ L0LateN:	DC.L	0
 
 	CNOP	0,4
 	IFD	TURBOR
-; (turbo R) A line above the split of a SCREEN 4 top (G3TPrep): its row in
-; SCREENP, planes G3TPL apart, with the R#26/R#27 step as below.
+; (turbo R) A line of a character band in a SCREEN 5 render (G3TPrep's
+; SCREEN 4 top, MCBDraw's SCREEN 3 bottom): its row in the band planes (planes
+; 0/1 from G3TPB, 2/3 from G3TPB+4, G3TPD apart), with the R#26/R#27 step as
+; below.
 AcCoG3T:
 	MOVEM.L	D0/D2,-(SP)
 	MOVEQ	#0,D0
 	MOVE.W	D7,D0
 	MULU	PlStrideW,D0
-	ADD.L	#SCREENP,D0
 	TST.B	V9Fm32
 	BEQ.S	AcCoG3Tn
 	BSR	Adj5Calc
 	ADD.L	D2,D0
 AcCoG3Tn:
 	MOVE.L	D0,D1
-	MOVEM.L	(SP)+,D0/D2
+	ADD.L	G3TPB,D1
 	MOVE.W	#$00E2,(A3)+
 	MOVE.W	D1,(A3)+
 	SWAP	D1
 	MOVE.W	#$00E0,(A3)+
 	MOVE.W	D1,(A3)+
 	SWAP	D1
-	ADD.L	#G3TPL,D1
+	ADD.L	G3TPD,D1
 	MOVE.W	#$00E6,(A3)+
 	MOVE.W	D1,(A3)+
 	SWAP	D1
 	MOVE.W	#$00E4,(A3)+
 	MOVE.W	D1,(A3)+
-	SWAP	D1
-	ADD.L	#G3TPL,D1
+	MOVE.L	D0,D1
+	MOVEM.L	(SP)+,D0/D2
+	ADD.L	G3TPB+4,D1
 	MOVE.W	#$00EA,(A3)+
 	MOVE.W	D1,(A3)+
 	SWAP	D1
 	MOVE.W	#$00E8,(A3)+
 	MOVE.W	D1,(A3)+
 	SWAP	D1
-	ADD.L	#G3TPL,D1
+	ADD.L	G3TPD,D1
 	MOVE.W	#$00EE,(A3)+
 	MOVE.W	D1,(A3)+
 	SWAP	D1
@@ -28888,6 +29199,13 @@ AcCoRutGBY5:
 	CMP.W	G3TLine,D7
 	BCS	AcCoG3T
 AcCoG5N:
+	TST.B	MCBOn			; The SCREEN 3 band's lines (MCBDraw,
+	BEQ.S	AcCoG5M			; MCBLo to MCBHi - 1): SCREENP too.
+	CMP.W	MCBLo,D7
+	BCS.S	AcCoG5M
+	CMP.W	MCBHi,D7
+	BCS	AcCoG3T
+AcCoG5M:
 	ENDC
 	MOVE.B	1(A0),D1	; VDP (2)
 	AND.W	#$0060,D1
@@ -29241,6 +29559,12 @@ AcCoBMSw:
 	TST.B	V9Fm32			; (4.1.2: 32-bit only once R#26 scrolls)
 	BEQ.S	ACBMSwFmX
 	MOVE.W	#$000D,-10(A3)
+	MOVE.L	#$00920038,(A3)+	; (5.8) and its window, DDFSTRT $38 to
+	MOVE.L	#$009400B0,(A3)+	; $B0 (DdfSync): the top's list ran $40,
+					; where the AGA delay is (BPLCON1 + 16) & 31
+					; and Adj5Calc's lines show 32 dots right
+					; (Criterion's title: SCREEN 12 above 5).
+					; MASTERCOPPER sets the top's ($40) again.
 ACBMSwFmX:
 	MOVE.W	#$010C,(A3)+		; BPLCON4 as MASTERCOPPER.
 	MOVE.W	MCAGA+10,(A3)+
@@ -30097,6 +30421,9 @@ MaskSetR:
 	CLR.W	SegBest
 	SF	SegSeen
 	CLR.W	MSplitL			; Mode split too (regime: MSplitSeen).
+	IFD	TURBOR
+	CLR.W	MSplitL2		; (turbo R) And the second one.
+	ENDC
 	MOVE.B	#$A1,D1			; SCREEN 1-3 window: masked edges or not.
 	ADD.B	MaskL,D1
 	MOVE.B	D1,Ver2+3
@@ -30467,8 +30794,15 @@ G3TRpB:	MOVE.L	D0,(A0)+
 G3TRpD:
 	LEA	REGS,A3
 	MOVE.L	PVDP4(A3),D3
-	OR.W	#$07FF,D3		; Pattern mask (R#4).
 	MOVE.L	PVDP3(A3),D4
+	MOVE.W	TSplit,D0		; A table split at or below the band's
+	BEQ.S	G3TTab			; end (F-Nano 2 sets R#4 at its SCREEN 5
+	CMP.W	G3TLine,D0		; split): the band's tables are the ones
+	BCS.S	G3TTab			; before it.
+	MOVE.L	TA_PVDP4,D3
+	MOVE.L	TA_PVDP3,D4
+G3TTab:
+	OR.W	#$07FF,D3		; Pattern mask (R#4).
 	OR.W	#$003F,D4		; Colour mask (R#3, R#10).
 	MOVEQ	#0,D0
 	MOVE.B	MS_DVDP2,D0
@@ -30476,11 +30810,20 @@ G3TRpD:
 	MOVEQ	#10,D1
 	LSL.L	D1,D0
 	MOVE.L	D0,G3TNt		; Name table (the split's R#2).
+	BSR	CharSp2			; (SP2: the line's left half, G3TBd)
+	MOVE.L	D0,G3TNt
 	LEA	DIRVRAM,A4
 	LEA	G3TExp(PC),A5
 	LEA	G3TRep,A6
-	LEA	SCREENP,A0		; Planes 0 and 1 (A0, +G3TPL),
-	LEA	SCREENP+2*G3TPL,A1	; 2 and 3 (A1).
+	MOVE.L	#SCREENP,G3TPB		; The band planes: SCREENP, G3TPL apart
+	MOVE.L	#SCREENP+2*G3TPL,G3TPB+4	; (S.T.G.), or in a SCREEN 4/5/3
+	MOVE.L	#G3TPL,G3TPD		; frame (MCBSet) the 212-row set
+	TST.B	MCBOn			; MCBDraw shares.
+	BEQ.S	G3TPBs
+	BSR	MCBBase
+G3TPBs:	MOVE.L	G3TPB,A0		; Planes 0 and 1 (A0, +A3),
+	MOVE.L	G3TPB+4,A1		; 2 and 3 (A1, +A3).
+	MOVE.L	G3TPD,A3
 	MOVEQ	#0,D7			; Display line.
 G3TLin:
 	MOVE.B	MS_LinY,D5		; VRAM line (R#23 + line) & 255:
@@ -30498,6 +30841,9 @@ G3TLin:
 	AND.W	#7,D5
 	OR.W	D1,D5			; and line in the tile.
 	MOVEQ	#32-1,D6
+	CMP.W	#128,PlStrideW		; (Layout 2, SP2: the 512-dot pair row,
+	BNE.S	G3TCol			; both halves' names.)
+	MOVEQ	#64-1,D6
 G3TCol:
 	MOVEQ	#0,D2
 	MOVE.B	(A2)+,D2
@@ -30522,44 +30868,54 @@ G3TCol:
 	EOR.L	D2,D0			; B ^ (pattern & (F ^ B)).
 	MOVE.B	D0,(A0)
 	LSR.L	#8,D0
-	MOVE.B	D0,G3TPL(A0)
+	MOVE.B	D0,(A0,A3.L)
 	LSR.L	#8,D0
 	MOVE.B	D0,(A1)
 	LSR.L	#8,D0
-	MOVE.B	D0,G3TPL(A1)
+	MOVE.B	D0,(A1,A3.L)
 	ADDQ.W	#1,A0
 	ADDQ.W	#1,A1
-	DBF	D6,G3TCol
-	MOVE.W	PlStrideW,D1		; The row's copies (layouts 1, 2).
-	SUB.W	#32,D1
-	BEQ.S	G3TNoCp
+	CMP.W	#32,D6			; (Pair row: the right half's names.)
+	BNE.S	G3TCnx
+	SUBA.W	#32,A2
+	ADDA.L	G3TBd,A2
+G3TCnx:	DBF	D6,G3TCol
+	BSR	G3TWid
+	BEQ.S	G3TNoCp			; The row's copies (layouts 1, 2).
 	MOVE.W	D1,D2
 	LSR.W	#2,D2
 	SUBQ.W	#1,D2
 	MOVE.L	A0,A2
 	BSR.S	G3TCpy
-	LEA	G3TPL(A0),A2
+	LEA	(A0,A3.L),A2
 	BSR.S	G3TCpy
 	MOVE.L	A1,A2
 	BSR.S	G3TCpy
-	LEA	G3TPL(A1),A2
+	LEA	(A1,A3.L),A2
 	BSR.S	G3TCpy
 	ADDA.W	D1,A0
 	ADDA.W	D1,A1
 G3TNoCp:
+	TST.B	MCBOn			; (Band rows in EEBuf: that line's
+	BEQ.S	G3TNoEE			; even|even copy is gone.)
+	MOVE.L	#-1,(EEKey.L,D7.W*4)
+G3TNoEE:
 	ADDQ.W	#1,D7
 	CMP.W	G3TLine,D7
 	BCS	G3TLin
 	MOVEM.L	(SP)+,D0-D7/A0-A6
 G3TPRet:
 	RTS
-; A2 = a plane's row + 32, D2 = longs - 1: the row again from there (the
-; source trails by 32 bytes, so it repeats). Uses D0, A2, A3.
+; A2 = a plane's row + G3TW, D2 = longs - 1: the row again from there (the
+; source trails by G3TW bytes, so it repeats). Uses D0, A2, A3.
 G3TCpy:
+	MOVE.L	A3,-(SP)
 	MOVE.W	D2,D0
-	LEA	-32(A2),A3
+	MOVE.L	A2,A3
+	SUBA.W	G3TW,A3
 G3TCpL:	MOVE.L	(A3)+,(A2)+
 	DBF	D0,G3TCpL
+	MOVE.L	(SP)+,A3
 	RTS
 	CNOP	0,4
 G3TExp:					; Colour n: byte k (from the low) FFh
@@ -30567,12 +30923,604 @@ G3TExp:					; Colour n: byte k (from the low) FFh
 	DC.L	$00FF0000,$00FF00FF,$00FFFF00,$00FFFFFF
 	DC.L	$FF000000,$FF0000FF,$FF00FF00,$FF00FFFF
 	DC.L	$FFFF0000,$FFFF00FF,$FFFFFF00,$FFFFFFFF
+; G3TWid (after a row's columns): G3TW = the bytes drawn (32, or 64 for a
+; layout 2 pair row), D1.W = PlStrideW less that (Z: no copies), D2.W = its
+; longs - 1.
+G3TWid:
+	MOVEQ	#32,D1
+	CMP.W	#128,PlStrideW
+	BNE.S	G3TWd1
+	MOVEQ	#64,D1
+G3TWd1:	MOVE.W	D1,G3TW
+	NEG.W	D1
+	ADD.W	PlStrideW,D1
+	MOVE.W	D1,D2
+	LSR.W	#2,D2
+	SUBQ.W	#1,D2
+	TST.W	D1
+	RTS
+; CharSp2: D0.L = a character mode's name table (R#2 << 10). With SP2 (R#25
+; bit 0) its address bit 15 is R#2's AND the R#26 page bit (openMSX
+; VDP::updateNameBase, CharacterConverter::getNamePtr): dots 0-255 of the
+; 512-dot line (R#26 page 0) from the table with bit 15 clear, 256-511 from
+; R#2's. D0 = the left half's table, G3TBd = right minus left (0, $8000).
+CharSp2:
+	CLR.L	G3TBd
+	BTST	#0,V9R25
+	BEQ.S	CharSp2x
+	BCLR	#15,D0
+	BEQ.S	CharSp2x
+	MOVE.L	#$8000,G3TBd
+CharSp2x:
+	RTS
+G3TBd:		DC.L	0		; CharSp2: right half's table - left's.
+G3TPB:		DC.L	SCREENP,SCREENP+2*G3TPL	; Band planes 0 and 2,
+G3TPD:		DC.L	G3TPL		; and the distance to 1 and 3.
+G3TW:		DC.W	32		; G3TWid: a row's bytes drawn.
 G3TNt:		DC.L	0
 G3TLine:	DC.W	0		; First line below the band.
 G3TOn:		DC.B	0		; This copper build has the band.
 G3TRepOK:	DC.B	0
 	CNOP	0,4
 G3TRep:		DS.L	256
+
+; (turbo R) SCREEN 4, SCREEN 5 and SCREEN 3 in one frame. F-Nano 2's race: the
+; HUD in SCREEN 4 (set in the vertical blank), a line interrupt at line 29
+; switches to SCREEN 5 for the scenery band (R#4 and R#26/R#27 too), another
+; at line 81 to SCREEN 3 (multicolour, via SCREEN 1: R#0 then R#1) for the
+; road, with R#23 = ACh and sprite mode 1 (openMSX FS-A1GT, VDP write log in
+; build/trtri2/om/fnw150). The VDP shows each line in the mode set at that
+; line. The frame ends in SCREEN 3, so it rendered all of it as SCREEN 3
+; (PRINT3: no R#23, the HUD and the scenery gone). MODESW keeps the second
+; split (MSplitL2, MS2Top). Such a frame (SCREEN 4 top, SCREEN 5 middle,
+; SCREEN 3 at the end; AGA) renders as SCREEN 5: ScrModo reads 3 from here to
+; the render's end (MCBEnd), with SCREEN 5's V9958 fetch state; PRINT3 goes to
+; PRINT5, G3TPrep draws the SCREEN 4 band and MCBDraw the SCREEN 3 lines into
+; SCREENP at their display lines; the copper points both there (AcCoG3T).
+; The sprites are drawn once for the frame, in SCREEN 3's mode 1 (PR5MCSp):
+; the bottom band's mode, the longest one (the road and the cars).
+	CNOP	0,4
+MCBSet:
+	SF	MCBOn
+	TST.B	TRHw			; With the turbo R hardware only (G3TPrep).
+	BEQ	MCBSTx
+	CMP.W	#$01FC,MCAGA		; AGA only.
+	BNE	MCBSTx
+	TST.W	MSplitL2
+	BEQ	MCBSt1
+	CMP.B	#2,MSplitTop		; SCREEN 4 on top,
+	BNE	MCBSTx
+	CMP.B	#3,MS2Top		; SCREEN 5 in the middle,
+	BNE	MCBSTx
+	CMP.B	#8,REGS+ScrModo		; SCREEN 3 at the end.
+	BNE	MCBSTx
+	CMP.W	#G3TMAX,MSplitL		; (G3TPrep's band)
+	BHI	MCBSTx
+	CMP.W	#128,PlStrideW		; 212 rows in an MCBPL plane.
+	BHI	MCBSTx
+	ST	MCBOn
+	MOVE.W	MSplitL2,MCBLo		; The SCREEN 3 band: to the bottom.
+	MOVE.W	#256,MCBHi
+	MOVE.B	#8,MCBMode
+	MOVE.B	#3,REGS+ScrModo
+	MOVE.B	V9Scr5,MCBSv		; SCREEN 5's fetch state, as ModoGfx5 and
+	MOVE.B	V9Fm32Ok,MCBSv+1	; Mode5Fetch set it (MODESW cleared it at
+	MOVE.B	V9Fm32,MCBSv+2		; the second split).
+	MOVE.B	V9958On,V9Scr5
+	ST	V9Fm32Ok
+	SF	V9Fm32
+	TST.B	V9Scr5
+	BEQ	MCBSRet
+	MOVE.B	V9R26Used,V9Fm32
+	RTS
+; One split, SCREEN 3 above a SCREEN 5 frame (PapaZeroR: the 3D view, a
+; line interrupt at line 159 to SCREEN 5 for the HUD, back in the vertical
+; blank). The frame renders as SCREEN 5 already (its mode and fetch state
+; stay); MCBDraw draws the SCREEN 3 lines 0 to MSplitL - 1 into the band
+; planes, the copper points them there (AcCoG3T), the sprites: mode 1 on
+; the band (MCBSpr), mode 2 below it (MCBSp2).
+MCBSt1:	CMP.B	#8,MSplitTop		; SCREEN 3 on top,
+	BNE.S	MCBSTx
+	CMP.B	#3,REGS+ScrModo		; SCREEN 5 below.
+	BNE.S	MCBSTx
+	CMP.W	#128,PlStrideW		; 212 rows in an MCBPL plane.
+	BHI.S	MCBSTx
+	ST	MCBOn
+	CLR.W	MCBLo
+	MOVE.W	MSplitL,MCBHi
+	MOVE.B	#3,MCBMode
+	MOVE.B	V9Scr5,MCBSv
+	MOVE.B	V9Fm32Ok,MCBSv+1
+	MOVE.B	V9Fm32,MCBSv+2
+	RTS
+MCBSTx:					; Another frame: a text-mode render in
+	CMP.W	#$000D,MCAGA+2		; a split regime gets its own fetch back
+	BNE.S	MCBSRet			; (ModoTxt kept the 32-bit one).
+	CMP.B	#2,REGS+ScrModo		; (SCREEN 1, 2: ModoTxt's modes,
+	BCS.S	MCBSTt
+	CMP.B	#8,REGS+ScrModo		; SCREEN 3 and the text modes.)
+	BCS.S	MCBSRet
+MCBSTt:	MOVE.W	#$0003,MCAGA+2
+MCBSRet:
+	RTS
+
+; After the render (E1FTail, RefrCon): the frame's mode and fetch state back.
+MCBEnd:
+	TST.B	MCBOn
+	BEQ.S	MCBERet
+	SF	MCBOn
+	MOVE.B	MCBMode,REGS+ScrModo
+	MOVE.B	MCBSv,V9Scr5
+	MOVE.B	MCBSv+1,V9Fm32Ok
+	MOVE.B	MCBSv+2,V9Fm32
+MCBERet:
+	RTS
+
+; The band planes of a SCREEN 4/5/3 frame (G3TPrep, MCBDraw, AcCoG3T): 4
+; planes of 212 rows of up to 128 bytes at their display lines, planes 0/1
+; in EEBufA/EEBufB (the SP2 even|even rows of the SCREEN 5 lines between,
+; so never these rows: their EEKey keys are cleared), 2/3 in SCREENP (the
+; bitmap-pair split's, BMSKey cleared as G3TPrep does). No chip of its own.
+MCBBase:
+	MOVE.L	#EEBufA,G3TPB
+	MOVE.L	#SCREENP,G3TPB+4
+	MOVE.L	#MCBPL,G3TPD
+	MOVE.L	#-1,BMSKey
+	RTS
+
+; PRINT5 of a SCREEN 4/5/3 frame: the SCREEN 4 and SCREEN 5 bands' sprites
+; (mode 2) as Amiga sprites, as a SCREEN 5 frame's (SPRMODE5), with R#1 as
+; it was above the second split and IMPSPR2's pass clipped to the lines above
+; it (MCBSp2); the SCREEN 3 band's (mode 1) in its rows (MCBSpr). (Not
+; TRANSSPR/IMPSPR: IMPSPR ends by setting NEXTCOPP to its COPPER2/COPPER2B,
+; the character-mode list with the sprite colour slots, and the frame showed
+; the SCREEN buffer, not the bands.)
+PR5MCSp:
+	MOVE.B	REGS+DVDP1,MCBR1s
+	TST.W	MCBLo			; (SCREEN 3 at the top: the mode 2
+	BEQ.S	PR5MC1			; lines are below it, R#1 as now.)
+	MOVE.B	MS2R1,REGS+DVDP1
+PR5MC1:	JSR	SPRMODE5
+	MOVE.B	MCBR1s,REGS+DVDP1
+	JMP	MCBSpr
+
+; MCBSp2 (IMPSPR2 in an MCBOn frame): one band pass (IMPSPR2B's clipping),
+; display lines 0 to MSplitL2 - 1, the attribute table at R#5 as IMPSPR2n,
+; R#23 as it was at the split (TabRasDATA, MODESW), the patterns at R#6.
+MCBSp2:
+	ST	BandPass
+	SF	BandLater
+	CLR.W	BandLo
+	MOVE.W	MCBLo,D0		; Above the SCREEN 3 band (F-Nano 2),
+	MOVE.W	D0,BandHi		; or (band at the top, PapaZeroR) below
+	BNE.S	MCBS2a			; it to the bottom, R#23 as it was at
+	MOVE.W	#256,BandHi		; the split.
+	MOVE.W	MCBHi,D0
+	MOVE.W	D0,BandLo
+MCBS2a:	MOVE.B	(TabRasDATA+4.L,D0.W*8),BandLinYCur
+	MOVE.L	REGS+PVDP6,BandPatCur
+	JSR	IMPSPR2m
+	SF	BandPass
+	RTS
+
+; MCBSpr: sprite mode 1 on the SCREEN 3 band's lines, drawn into the band rows
+; MCBDraw has just redrawn. The attribute table at PVDP5 (R#5 << 7), the
+; patterns at PVDP6: up to 32 entries, the list ends at Y = 208; colour =
+; attribute & 15 (0: transparent), EC (bit 7) 32 dots left; R#1 SI 16x16,
+; MAG doubled. Sprite row r is VRAM line (Y + 1 + r) & 255, shown at display
+; line (that - R#23) & 255 (the V9938's sprites scroll with R#23). The first
+; four sprites on a line only (the VDP stops there), a lower number in front
+; (drawn last). Screen dot x is band row dot x + 8 R#26 - R#27 (the adjust
+; state of the band's last event, AdjCur, as AcCoG3T's Adj5Calc steps the
+; pointers; R#18 moves both), wrapping in the row, in both copies.
+MCBSpr:
+	MOVEM.L	D0-D7/A0-A6,-(SP)
+	LEA	REGS,A3
+	LEA	MCBCnt,A0
+	MOVEQ	#212/4-1,D0
+MCBSc:	CLR.L	(A0)+
+	DBF	D0,MCBSc
+	MOVEQ	#0,D0			; Row dots (256, 512 in layout 2), the
+	MOVE.W	#256,D1			; copy at +row dots (layouts 1, 2), the
+	MOVE.W	PlStrideW,D2		; shift.
+	CMP.W	#32,D2
+	BEQ.S	MCBSl
+	CMP.W	#128,D2
+	BNE.S	MCBSl
+	MOVE.W	#512,D1
+MCBSl:	MOVE.W	D1,MCBRD
+	TST.B	V9Fm32
+	BEQ.S	MCBSs
+	MOVEQ	#31,D0
+	CMP.W	#512,D1
+	BNE.S	MCBSs1
+	MOVEQ	#63,D0
+MCBSs1:	AND.B	AdjCur+7,D0		; R#26
+	LSL.W	#3,D0
+	MOVEQ	#7,D2
+	AND.B	AdjCur+5,D2		; R#27
+	SUB.W	D2,D0
+MCBSs:	MOVE.W	D0,MCBSh
+	LEA	DIRVRAM,A4
+	MOVE.L	A4,A5
+	ADD.L	PVDP5(A3),A4		; Attributes,
+	ADD.L	PVDP6(A3),A5		; patterns.
+	MOVEQ	#8,D6			; Lines a sprite covers.
+	BTST	#1,DVDP1(A3)
+	BEQ.S	MCBSi
+	MOVEQ	#16,D6
+MCBSi:	BTST	#0,DVDP1(A3)
+	BEQ.S	MCBSg
+	ADD.W	D6,D6
+MCBSg:	MOVEQ	#0,D5
+	MOVE.B	MCBR23,D5
+; Pass 1, in order: each sprite's rows on the band's lines, four a line.
+	LEA	MCBVis,A1
+	LEA	MCBCnt,A2
+	MOVEQ	#0,D7
+MCBS1:	MOVE.B	(A4,D7.W*4),D0
+	CMP.B	#208,D0
+	BEQ.S	MCBS1e
+	MOVEQ	#0,D3
+	MOVEQ	#0,D1
+	MOVE.B	D0,D1
+	ADDQ.W	#1,D1
+	SUB.W	D5,D1			; Row 0's display line.
+	MOVEQ	#0,D2
+MCBS1r:	MOVE.W	D1,D4
+	ADD.W	D2,D4
+	AND.W	#$FF,D4
+	CMP.W	MCBLo,D4
+	BCS.S	MCBS1n
+	CMP.W	MCBEndL,D4
+	BCC.S	MCBS1n
+	CMP.B	#4,(A2,D4.W)
+	BCC.S	MCBS1n
+	ADDQ.B	#1,(A2,D4.W)
+	BSET	D2,D3
+MCBS1n:	ADDQ.W	#1,D2
+	CMP.W	D6,D2
+	BCS.S	MCBS1r
+	MOVE.L	D3,(A1,D7.W*4)
+	ADDQ.W	#1,D7
+	CMP.W	#32,D7
+	BCS.S	MCBS1
+MCBS1e:
+; Pass 2, from the last: their rows.
+MCBS2:	SUBQ.W	#1,D7
+	BMI	MCBSend
+	MOVE.L	(A1,D7.W*4),D3
+	BEQ.S	MCBS2
+	LEA	(A4,D7.W*4),A0
+	MOVEQ	#$0F,D0
+	AND.B	3(A0),D0
+	BEQ.S	MCBS2			; Colour 0: transparent.
+	MOVE.W	D0,MCBSCo
+	MOVEQ	#0,D0
+	MOVE.B	1(A0),D0
+	BTST	#7,3(A0)		; EC
+	BEQ.S	MCBSec
+	SUB.W	#32,D0
+MCBSec:	MOVE.W	D0,MCBSXp
+	MOVEQ	#0,D0
+	MOVE.B	2(A0),D0
+	BTST	#1,DVDP1(A3)
+	BEQ.S	MCBSp
+	AND.B	#$FC,D0
+MCBSp:	LSL.W	#3,D0
+	LEA	(A5,D0.W),A6		; Its pattern.
+	MOVEQ	#0,D1
+	MOVE.B	(A4,D7.W*4),D1
+	ADDQ.W	#1,D1
+	SUB.W	D5,D1
+	MOVE.W	D1,MCBSY		; Row 0's display line.
+	MOVEQ	#0,D2			; Row.
+MCBS2r:	BTST	D2,D3
+	BEQ	MCBS2n
+	MOVE.W	D2,D4			; Pattern row: r, r / 2 with MAG.
+	BTST	#0,DVDP1(A3)
+	BEQ.S	MCBS2m
+	LSR.W	#1,D4
+MCBS2m:	MOVEQ	#0,D0
+	MOVE.B	(A6,D4.W),D0		; Left 8 dots,
+	MOVEQ	#8,D1
+	BTST	#1,DVDP1(A3)
+	BEQ.S	MCBS2s
+	LSL.W	#8,D0
+	MOVE.B	16(A6,D4.W),D0		; and the right 8 (16x16).
+	MOVEQ	#16,D1
+MCBS2s:	BTST	#0,DVDP1(A3)
+	BEQ.S	MCBS2d
+	CMP.W	#16,D1			; MAG: each bit twice.
+	BEQ.S	MCBS2w
+	MOVE.W	(SCDbl.L,D0.W*2),D0
+	BRA.S	MCBS2v
+MCBS2w:	MOVE.W	D0,-(SP)
+	AND.W	#$FF,D0
+	MOVE.W	(SCDbl.L,D0.W*2),D0
+	SWAP	D0
+	CLR.W	D0
+	MOVE.W	(SP)+,D4
+	LSR.W	#8,D4
+	MOVE.W	(SCDbl.L,D4.W*2),D4
+	SWAP	D0
+	SWAP	D4
+	CLR.W	D4
+	OR.L	D4,D0			; (the left byte's dots high)
+MCBS2v:	ADD.W	D1,D1
+MCBS2d:	MOVEQ	#32,D4			; Left-justified: bit 31 the first dot.
+	SUB.W	D1,D4
+	LSL.L	D4,D0
+	MOVE.W	MCBSY,D4
+	ADD.W	D2,D4
+	AND.W	#$FF,D4			; Display line.
+	BSR	MCBSRow
+MCBS2n:	ADDQ.W	#1,D2
+	CMP.W	D6,D2
+	BCS	MCBS2r
+	BRA	MCBS2
+MCBSend:
+	MOVEM.L	(SP)+,D0-D7/A0-A6
+	RTS
+
+; MCBSRow: D0.L = the dots (bit 31 first), D1.W = their count (8-32), D4.W =
+; display line; MCBSXp, MCBSCo. Clipped to screen dots 0-255, then into the
+; band row at (x + MCBSh) mod MCBRD, wrapping, in both copies. Keeps D2, D3,
+; D5-D7, A0-A6.
+MCBSRow:
+	MOVEM.L	D2-D3/D5-D7/A0-A2,-(SP)
+	MOVE.W	MCBSXp,D2
+	BPL.S	MCBRl
+	NEG.W	D2			; Left of dot 0: drop those.
+	CMP.W	D1,D2
+	BCC	MCBRx
+	LSL.L	D2,D0
+	SUB.W	D2,D1
+	MOVEQ	#0,D2
+MCBRl:	MOVE.W	#256,D3			; Right of 255: drop those.
+	SUB.W	D2,D3
+	BLE	MCBRx
+	CMP.W	D3,D1
+	BLS.S	MCBRr
+	MOVE.W	D3,D1
+MCBRr:	ADD.W	MCBSh,D2
+	MOVE.W	MCBRD,D3
+	SUBQ.W	#1,D3
+	AND.W	D3,D2			; Row dot.
+	MOVEQ	#0,D3			; Row base: D3.L = line * stride.
+	MOVE.W	D4,D3
+	MULU	PlStrideW,D3
+	MOVE.L	G3TPB,A0
+	ADDA.L	D3,A0			; Planes 0 (A0) and 1 (A0 + A2),
+	MOVE.L	G3TPB+4,A1
+	ADDA.L	D3,A1			; 2 (A1) and 3 (A1 + A2).
+	MOVE.L	G3TPD,A2
+	MOVE.W	MCBRD,D3		; First part: up to the row's end,
+	SUB.W	D2,D3
+	CMP.W	D1,D3
+	BCC.S	MCBR1
+	MOVE.L	D0,-(SP)
+	MOVE.W	D1,-(SP)
+	MOVE.W	D3,D1
+	BSR.S	MCBRSeg
+	MOVE.W	(SP)+,D1
+	MOVE.L	(SP)+,D0
+	LSL.L	D3,D0			; then the rest from dot 0.
+	SUB.W	D3,D1
+	MOVEQ	#0,D2
+MCBR1:	BSR.S	MCBRSeg
+MCBRx:	MOVEM.L	(SP)+,D2-D3/D5-D7/A0-A2
+	RTS
+; D0.L dots (bit 31 first), D1.W count (1-32), D2.W row dot: each plane's
+; bits (colour bit set: OR, clear: AND NOT), in the row and its copy.
+MCBRSeg:
+	MOVEM.L	D0-D7,-(SP)
+	MOVE.W	D1,D5			; (BF width 32: 0)
+	AND.W	#31,D5
+	MOVEQ	#32,D6
+	SUB.W	D1,D6
+	LSR.L	D6,D0			; Right-justified, D1 bits.
+	MOVE.W	MCBSCo,D7
+	MOVEQ	#0,D4
+	MOVE.W	D2,D4
+	BSR.S	MCBRPl			; The row,
+	CMP.W	#32,PlStrideW
+	BEQ.S	MCBRS1
+	ADD.W	MCBRD,D4		; its copy.
+	BSR.S	MCBRPl
+MCBRS1:	MOVEM.L	(SP)+,D0-D7
+	RTS
+; D4.L = bit offset, D5 = width, D0 = bits, D7 = colour: the 4 planes.
+MCBRPl:
+	BFEXTU	(A0){D4:D5},D1
+	BSR.S	MCBRb
+	BFINS	D1,(A0){D4:D5}
+	LSR.W	#1,D7
+	BFEXTU	(A0,A2.L){D4:D5},D1
+	BSR.S	MCBRb
+	BFINS	D1,(A0,A2.L){D4:D5}
+	LSR.W	#1,D7
+	BFEXTU	(A1){D4:D5},D1
+	BSR.S	MCBRb
+	BFINS	D1,(A1){D4:D5}
+	LSR.W	#1,D7
+	BFEXTU	(A1,A2.L){D4:D5},D1
+	BSR.S	MCBRb
+	BFINS	D1,(A1,A2.L){D4:D5}
+	MOVE.W	MCBSCo,D7
+	RTS
+MCBRb:	BTST	#0,D7
+	BEQ.S	MCBRb0
+	OR.L	D0,D1
+	RTS
+MCBRb0:	MOVE.L	D0,D3
+	NOT.L	D3
+	AND.L	D3,D1
+	RTS
+
+; The SCREEN 3 (multicolour) lines MCBLo to MCBHi - 1 (MCBSet: MSplitL2 to
+; the display's end, or 0 to MSplitL - 1 with SCREEN 3 on top), from VRAM
+; with the frame's R#2, R#4 and R#23 (written for them: the render comes
+; after the split) into SCREENP at their display lines, rows PlStrideW apart
+; (MCBP: G3TPrep's layout and row copies in a buffer of its own, as SP2's
+; 128-byte rows take 27 KB a plane). VRAM line v = (line + R#23) & 255: name
+; R#2 table + (v / 8) * 32 + column; its pattern byte at the R#4 table +
+; name * 8 + (v / 4) & 7; high nibble the left 4 dots' colour, low the right.
+MCBDraw:
+	TST.B	MCBOn
+	BEQ	MCBDRet
+	MOVEM.L	D0-D7/A0-A6,-(SP)
+	TST.B	MCBTabOK		; MCBTab: a pattern byte's 4 plane bytes
+	BNE.S	MCBTbD			; (plane 0 in the low byte, as G3TPrep).
+	LEA	MCBTab,A0
+	MOVEQ	#0,D0
+MCBTbB:	MOVEQ	#0,D1
+	MOVEQ	#3,D2
+MCBTbP:	LSL.L	#8,D1
+	MOVE.W	D2,D3
+	ADDQ.W	#4,D3
+	BTST	D3,D0
+	BEQ.S	MCBTb1
+	OR.B	#$F0,D1
+MCBTb1:	BTST	D2,D0
+	BEQ.S	MCBTb2
+	OR.B	#$0F,D1
+MCBTb2:	DBF	D2,MCBTbP
+	MOVE.L	D1,(A0)+
+	ADDQ.W	#1,D0
+	CMP.W	#256,D0
+	BCS.S	MCBTbB
+	ST	MCBTabOK
+MCBTbD:
+	LEA	REGS,A3
+	LEA	DIRVRAM,A4
+	MOVE.L	PVDP4(A3),D0		; Pattern table (a band above a table
+	MOVE.W	TSplit,D1		; split: the one before it).
+	BEQ.S	MCBPt
+	CMP.W	MCBHi,D1
+	BCS.S	MCBPt
+	MOVE.L	TA_PVDP4,D0
+MCBPt:	ADD.L	D0,A4
+	LEA	MCBTab,A6
+	MOVE.W	MCBLo,D7		; R#2 and R#23 at the band's first line
+	MOVE.B	(TabRasDATA+1.L,D7.W*8),MCBR2	; (MODESW), then at each
+	MOVE.B	(TabRasDATA+4.L,D7.W*8),MCBR23	; pointer event below.
+	MOVE.W	#192,D6
+	BTST	#7,DVDP9(A3)		; LN: 212 lines.
+	BEQ.S	MCBN
+	MOVE.W	#212,D6
+MCBN:	CMP.W	MCBHi,D6
+	BLS.S	MCBN1
+	MOVE.W	MCBHi,D6
+MCBN1:	MOVE.W	D6,MCBEndL		; (MCBSpr: the band's end)
+	BSR	MCBBase
+	MOVE.L	G3TPD,A3		; (A3: plane 0 to 1, 2 to 3)
+	MOVE.W	MCBLo,D7
+	CMP.W	D6,D7
+	BCC	MCBDEnd
+MCBLn:
+	BTST	#0,(TabRasCMDS.L,D7.W)
+	BEQ.S	MCBLe
+	MOVE.B	(TabRasDATA+1.L,D7.W*8),MCBR2
+	MOVE.B	(TabRasDATA+4.L,D7.W*8),MCBR23
+MCBLe:	MOVEQ	#0,D0
+	MOVE.B	MCBR2,D0
+	AND.B	#$7F,D0
+	MOVEQ	#10,D1
+	LSL.L	D1,D0
+	BSR	CharSp2			; (SP2: the left half, G3TBd)
+	LEA	DIRVRAM,A5
+	ADDA.L	D0,A5			; Name table.
+	MOVEQ	#0,D4
+	MOVE.B	MCBR23,D4		; R#23.
+	MOVEQ	#0,D0
+	MOVE.W	D7,D0
+	MULU	PlStrideW,D0
+	MOVE.L	G3TPB,A0
+	ADDA.L	D0,A0			; Planes 0 and 1 (A0, +A3),
+	MOVE.L	G3TPB+4,A1		; 2 and 3 (A1, +A3).
+	ADDA.L	D0,A1
+	MOVE.L	#-1,(EEKey.L,D7.W*4)	; (EEBuf's row: its key gone)
+	MOVE.W	D7,D5
+	ADD.W	D4,D5
+	AND.W	#$FF,D5			; v
+	MOVE.W	D5,D1
+	LSR.W	#3,D1
+	LSL.W	#5,D1
+	LEA	(A5,D1.W),A2		; its name row,
+	MOVE.W	D5,D3
+	LSR.W	#2,D3
+	AND.W	#7,D3			; its byte in a pattern.
+	MOVEQ	#32-1,D2
+	CMP.W	#128,PlStrideW		; (Layout 2: the pair row, as G3TPrep.)
+	BNE.S	MCBCol
+	MOVEQ	#64-1,D2
+MCBCol:
+	MOVEQ	#0,D0
+	MOVE.B	(A2)+,D0
+	LSL.W	#3,D0
+	OR.W	D3,D0
+	MOVEQ	#0,D1
+	MOVE.B	(A4,D0.W),D1
+	MOVE.L	(A6,D1.W*4),D0
+	MOVE.B	D0,(A0)
+	LSR.L	#8,D0
+	MOVE.B	D0,(A0,A3.L)
+	LSR.L	#8,D0
+	MOVE.B	D0,(A1)
+	LSR.L	#8,D0
+	MOVE.B	D0,(A1,A3.L)
+	ADDQ.W	#1,A0
+	ADDQ.W	#1,A1
+	CMP.W	#32,D2
+	BNE.S	MCBCnx
+	SUBA.W	#32,A2
+	ADDA.L	G3TBd,A2
+MCBCnx:	DBF	D2,MCBCol
+	BSR	G3TWid
+	BEQ.S	MCBNoCp			; The row's copies (layouts 1, 2).
+	MOVE.L	A0,A2
+	BSR	G3TCpy
+	LEA	(A0,A3.L),A2
+	BSR	G3TCpy
+	MOVE.L	A1,A2
+	BSR	G3TCpy
+	LEA	(A1,A3.L),A2
+	BSR	G3TCpy
+MCBNoCp:
+	ADDQ.W	#1,D7
+	CMP.W	D6,D7
+	BCS	MCBLn
+MCBDEnd:
+	MOVEM.L	(SP)+,D0-D7/A0-A6
+MCBDRet:
+	RTS
+MSplitL2:	DC.W	0		; Second mode split's line, 0: none.
+MCBLo:		DC.W	0		; MCBSet: the SCREEN 3 band's lines,
+MCBHi:		DC.W	0		; MCBLo to MCBHi - 1.
+MS2Top:		DC.B	0		; The mode above it.
+MS2R1:		DC.B	0		; R#1 above it (MODESW), PR5MCSp.
+MCBR1s:		DC.B	0		; PR5MCSp: R#1 at the render.
+MCBOn:		DC.B	0		; This frame: SCREEN 4/5/3 or 3/5 as SCREEN 5.
+MCBMode:	DC.B	0		; Its ScrModo (MCBEnd).
+MCBR2:		DC.B	0		; MCBDraw: the line's R#2 and R#23.
+MCBR23:		DC.B	0
+	CNOP	0,4
+MCBEndL:	DC.W	212		; MCBDraw: the display's last line + 1.
+MCBRD:		DC.W	256		; MCBSpr: row dots, the shift, a sprite's
+MCBSh:		DC.W	0		; x, colour and row 0's line.
+MCBSXp:		DC.W	0
+MCBSCo:		DC.W	0
+MCBSY:		DC.W	0
+	CNOP	0,4
+MCBCnt:		DS.B	212		; Sprites on each line (four at most).
+	CNOP	0,4
+MCBVis:		DS.L	32		; Each sprite's rows shown (bit r).
+MCBTabOK:	DC.B	0
+MCBSv:		DS.B	4		; V9Scr5, V9Fm32Ok, V9Fm32.
+	CNOP	0,4
+MCBTab:		DS.L	256
+MCBPL=212*128				; A band plane (MCBBase): 212 rows of up to 128 bytes.
 	ENDC
 MsNewW:		DC.W	0
 MSplitL:	DC.W	0		; First line in the new mode, 0: none.
@@ -30632,7 +31580,9 @@ BMSPrep:
 	MOVE.W	#$000F,MCAGA+2
 BMSFmOk:
 	IFD	TURBOR
+	JSR	MCBSet			; (turbo R) SCREEN 4, 5 and 3 in a frame.
 	JSR	G3TPrep			; (turbo R) SCREEN 4 above SCREEN 5.
+	JSR	MCBDraw			; (turbo R) SCREEN 3 below SCREEN 5.
 	ENDC
 	SF	BMSOn
 	TST.W	MSplitL
@@ -30741,6 +31691,24 @@ BMSPWrapN:
 ; Without this, SCREEN 8's planes showed as SCREEN 5 (sheared rows).
 	CNOP	0,4
 BMSEnd5:
+; (5.8) The V9958 path's own fetch once a pair regime is over. SCREEN 5
+; entered while a pair split's regime still ran (BMSPair, MSplitSeen) left
+; V9Fm32Ok clear (ModoGfx5: the regime's FMODE is BMSPost's and AcCoBMSw's),
+; and nothing set it when the splits stopped, so a game staying in SCREEN 5
+; kept the 64-bit fetch under the 32-bit pointers and modulo of its R#26
+; scroll (V9Fm32): rows sheared 4 bytes a line, 32-dot jumps (Criterion's
+; stage after its SCREEN 12 / 5 title). Mode5Fetch (Pl5Frame) then writes
+; FMODE $D and DdfSync the window, as for a plain SCREEN 5 entry.
+	TST.B	V9Scr5
+	BEQ.S	BMSE5Fk
+	TST.B	V9Fm32Ok
+	BNE.S	BMSE5Fk
+	TST.B	BMSOn
+	BNE.S	BMSE5Fk
+	TST.B	MSplitSeen
+	BNE.S	BMSE5Fk
+	ST	V9Fm32Ok
+BMSE5Fk:
 	TST.B	BMSK5
 	BEQ	BMSE5Ret
 	TST.B	BMSOn			; Still a pair split this render...
@@ -31772,6 +32740,19 @@ IMPSPR2B:
 	CLR.W	BandK
 	SF	BandLater
 	ST	BandPass
+; (5.8) The list's record size for the whole frame (CLEARSPR2 reads 16
+; or 8 colour lines a record from the byte before the count word). The
+; passes set it in their first band only, and a first band with no
+; sprites (its table ends at once: SPR2RET) left the flag of the frame
+; this list was drawn for before. ZeroNoHoukouR (turbo R): 8x8 sprites
+; on its title and STAGE card, 16x16 in play; the first band in play had
+; none, the later ones drew 16-line records under the 8-line flag, and
+; the next CLEARSPR2 took colour bytes for its pointers (a jump to 6).
+	SF	-4(A5)			; 16 lines: SI (16x16) or MAG (cut into
+	MOVE.B	REGS+DVDP1,D0		; 16x16 sprites by SprMagBuild)...
+	AND.B	#3,D0
+	BNE.S	IMPS2BBuc
+	ST	-4(A5)			; ...8 with 8x8 sprites.
 IMPS2BBuc:
 	MOVE.W	BandK,D0
 	CMP.W	BandN,D0
@@ -33580,6 +34561,7 @@ SCREENT:	DS.B	(212*32*4)	; Lines above a SCREEN 5 / 4 mode split.
 EEBufA:	DS.B	212*128		; (5.2) SP2 even|even display lines
 EEBufB:	DS.B	212*128		; (AmiMSX_V9958_v4.asm, EEPass).
 
+; --------------------------------
 ; --------------------------------
 	SECTION	BMSPLIT,BSS_C
 ; --------------------------------

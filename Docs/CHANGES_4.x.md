@@ -4,6 +4,34 @@ AmiMSX 4.x and 5.x are a community update of AmiMSX by Juan Antonio Gómez Gálv
 
 Please report problems as issues at https://github.com/z00p/AmiMSX/issues.
 
+## 5.8 (3 Dec 2026)
+
+Mostly the MSX turbo R machine (AmiMSX Turbo R, beta): a run of new turbo R games (PapaZero R, Criterion, Coaster Home Run R and Zero no Houkou R by suzuki-black, ASO, F-Nano 2, Zone Terra, Earth, Illusion City) against openMSX's FS-A1GT, then checked on a PiStorm A1200.
+
+- **Turbo R: 512 KB of RAM** by default and in the Turbo R AGA and Turbo R RTG presets, as the FS-A1GT. With 256 KB ASO stopped with MSX-DOS 2's "Not enough memory" and Illusion City had no FM/MIDI music box. AmiMSX keeps 256 KB.
+
+- **Turbo R: Sound stays PSG+FM for every cartridge.** With no game settings, the menu turns PSG+FM into PSG for a cartridge without "OPLL" in its file (4.6). The turbo R has MSX-Music built in, and PapaZero R, Criterion and Coaster Home Run R play FM without that text, so they lost their music. Konami SCC cartridges still get the SCC.
+
+- **Turbo R: the R800's VDP wait.** The S1990 holds the R800 on ports 98h-9Bh until 62 ticks of 7.16 MHz have passed since its last VDP access (openMSX, measured on a real turbo R); the Z80 is not held. ASO's line interrupt now changes the display after the VDP's last line, as on the FS-A1GT, and its bottom HUD shows.
+
+- **R800 MULUW** left part of the product where the next LD rr,(nn) took its address from: ASO copied its sprites from the wrong place and crashed. Title and play now run.
+
+- **Turbo R disks:** the GT disk ROM's DOS1 bank (bank 3) is hooked like banks 0-2, so a disk with a DOS1 boot sector boots (Zone Terra). Disk reads into page 1 go to the RAM in RAMAD1, not to the disk ROM's slot (MSX-DOS 1 loading a long .COM file, F-Nano 2's race data).
+
+- **The phantom drive B:** with one drive, the disk ROM reports two logical drives (A: and the phantom B:, one with CTRL held at boot) as real disk ROMs do, and B: uses drive A. F-Nano 2 maps its memory by that count.
+
+- **Screen modes mixed in one frame** (turbo R build): SCREEN 4, 5 and 3 bands (F-Nano 2's race: HUD, scenery with SP2, road) and SCREEN 3 above SCREEN 5 (PapaZero R's 3D view and HUD), each with its own sprites; on RTG, R#1 above a second split (F-Nano 2's course map); on AGA, a pattern table split keeps its line's R#2/R#23.
+
+- **SCREEN 12 above SCREEN 5 on AGA** (Criterion's title): the 32-bit fetch at the split line gets its own display window, and the 32-bit fetch comes back once the splits stop (Criterion's stage was sheared, with the playfield about 30 dots right).
+
+- **Line interrupts** (all machines): with IE1 on, the request now stays up until S#1 is read, as on the V9938/V9958, so a game that has interrupts off at its line gets the split at its EI. PapaZero R's score bar was empty in some frames.
+
+- **Port 98h reads** in SCREEN 5 plane layouts 1 and 2 and on RTG (all machines) left an address bit where the Z80 core takes the next one from: F-Nano 2's race froze after about two minutes.
+
+- **LMCM** with NX or NY 0 now copies the full width or height, as the other block commands (all machines). Earth (1996) stopped on a black screen.
+
+- **Sprite mode 2 by bands** (all machines): the sprite list's record size is set for the whole frame. Zero no Houkou R crashed at its stage card.
+
 ## 5.7 (30 Nov 2026)
 
 - **Big menu on RTG**, as AmiPCEngine's, AmiGameBoy's and AmiMasterGear's (the shared rtgmenu kit): on a 1920x1080 Picasso96 mode, else 1280x720, the 640x212 menu layout is scaled into a 4:3 area of an output-sized screen, with the Pixel font at the screen's size, the logo redrawn hi-res and the menus' tick and Amiga key at the font's size. Without those modes, or with the line `Menu = Classic` in `PROGDIR:AmiMSX.config`, the tall menu as before. Built without it with `-DNO_BIGMENU`.

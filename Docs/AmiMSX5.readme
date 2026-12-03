@@ -1,8 +1,8 @@
-Short:        MSX/MSX2/MSX2+/turbo R emulator, 5.7
+Short:        MSX/MSX2/MSX2+/turbo R emulator, 5.8
 Author:       Juan Antonio Gomez Galvez (GUS Entertainment / RED Soft)
 Uploader:     z00p (JCEC_1@yahoo.co.uk)
 Type:         misc/emu
-Version:      5.7
+Version:      5.8
 Replaces:     misc/emu/AmiMSX5.lha
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     68030 or better, AGA
@@ -130,6 +130,9 @@ could not be loaded (with ONEGAME), 20 AmiMSX can't run on this Amiga
 Updating from 5.1: copy the new files over the old ones, except the
 settings files AGA 030, AGA, RTG, Turbo R AGA and Turbo R RTG if you
 want to keep the settings saved in them.
+Turbo R AGA and Turbo R RTG files kept from before 5.8 keep their
+256 KB: set RAM to 512Kb in the main window and Save Settings for the
+FS-A1GT's 512 KB (ASO and Illusion City's music box need it).
 
 Updating from 5.0: copy the new files over the old ones, except the
 settings files AGA 030, AGA and RTG if you want to keep the settings
@@ -181,6 +184,19 @@ What's new
 - Cleaner exits when a screen, window or device can't be opened.
 
 See Docs/CHANGES_4.x.txt for the full list.
+
+New in 5.8
+----------
+- MSX turbo R (beta): fixes from a run of new turbo R games against
+  openMSX's FS-A1GT, checked on a PiStorm A1200. 512 KB of RAM by
+  default (the FS-A1GT's); Sound stays PSG+FM for every cartridge, as
+  the FM is built in; the R800's VDP wait; DOS1 disks and the phantom
+  drive B:; frames that mix screen modes. PapaZero R, Criterion,
+  Coaster Home Run R, Zero no Houkou R, ASO, F-Nano 2, Zone Terra and
+  Earth now play.
+- All machines: a line interrupt stays pending until the game reads
+  it, as on the VDP; LMCM copies of the full width; two crashes fixed
+  (SCREEN 5 VRAM reads, sprite bands).
 
 New in 5.7
 ----------
@@ -607,20 +623,19 @@ Known limits
 
 The MSX turbo R machine is beta. Known issues:
 - Too slow on a 68030: AmiMSX Turbo R is for PiStorm and BigMig.
-- Zone Terra: stays on a blue screen.
-- F-Nano 2: black screen.
-- The Rise (demo): wrong colours (greens show cyan), the player sprite
-  is missing, and the second PSG is not emulated.
+- Criterion: on AGA the planet band at the top of the title ends short
+  on the right, and on a real A1200 it can shift sideways from frame
+  to frame.
+- PapaZero R: in some frames the score bar starts a few lines low.
+- F-Nano 2: the course card before a race is black.
+- The Rise (demo): its second PSG (an add-on at ports 10h/11h, not part
+  of the FS-A1GT) is not emulated.
 - Superiority Fighters: Register mode waits for a microphone (PCM
   recording is not emulated).
 - No MIDI, and no speed difference between the R800's ROM and DRAM
   modes.
 - Once, a key kept repeating at the MSX-DOS prompt (not reproduced).
-- ZeroNoHoukouR: sprites are missing in some frames.
-- Illusion City: the borders of the menu boxes have the wrong colours.
-- ASO: MSX-DOS 2 does not boot with 512 KB of RAM, and 256 KB is too
-  little for the game.
-- BASIC: the CALL KANJI screen is blank. Earth (1996): black screen.
+- BASIC: the CALL KANJI screen is drawn small in the top-left corner.
 - LostWord Episode 0: stays blank on the RTG screen of a PiStorm A1200
   (it runs on the Amiga's own output, and on RTG in WinUAE).
 
