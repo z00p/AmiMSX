@@ -473,6 +473,7 @@ SEGEND:	MACRO
 	MOVE.W	D1,SegBest		; Longest so far: keep its samples.
 	MOVE.B	TopR8,SegR8
 	MOVE.B	MidAdj,SegAdj
+	MOVE.B	MidR25,SegR25
 	MOVE.B	MidLinY,SegLinY
 \@k:	MOVE.W	CurLine(A3),SegStart
 	ST	SegSeen
@@ -515,17 +516,19 @@ SEGCLOSE:	MACRO
 	BHI.S	\@x
 	MOVE.B	SegR8,TopR8
 	MOVE.B	SegAdj,MidAdj
+	MOVE.B	SegR25,MidR25
 	MOVE.B	SegLinY,MidLinY
 \@x:
 	ENDM
 
 ; Sprite mode 2 band snapshot (see IMPSPR2B): colour table (512 bytes) and
 ; attributes (128) into BandBuf[BandN], when BandOn (set per frame).
-; Playfield R#8/R#18/R#23 for the frame: sampled every 16 lines; with splits,
-; the longest segment's samples win (SEGEND, SEGCLOSE).
+; Playfield R#8/R#18/R#23 (and R#25) for the frame: sampled every 16 lines;
+; with splits, the longest segment's samples win (SEGEND, SEGCLOSE).
 MIDSAMPLE:	MACRO
 	MOVE.B	DVDP8(A3),TopR8
 	MOVE.B	VDPAdjust(A3),MidAdj
+	MOVE.B	V9R25,MidR25		; (5.8.2) YJK: R#18's +4 (Act_Adjust)
 	MOVE.B	VDPLinY(A3),MidLinY
 \@x:
 	ENDM
@@ -753,9 +756,9 @@ CodeLo:
 VAMOS:
 	JMP	ANEM
 	IFD	TURBOR			; (5.1) the turbo R build ships as "AmiMSX Turbo R"
-	DC.B	"$VER:AmiMSX Turbo R Emulator v5.8 ("
+	DC.B	"$VER:AmiMSX Turbo R Emulator v5.9 ("
 	ELSE
-	DC.B	"$VER:AmiMSX Emulator v5.8 ("
+	DC.B	"$VER:AmiMSX Emulator v5.9 ("
 	ENDC
 	INCLUDE	"buildid.i"		; (4.0) build date and commit (build.sh)
 	DC.B	")",0,0
@@ -12736,6 +12739,10 @@ Act_Adjust:
 	ENDC
 	MOVE.B	MidAdj,D2		; R#18 of the playfield (MIDSAMPLE: a split
 	AND.W	#$000F,D2		; may change it below: Lilly's Saga HUD).
+	BTST	#3,MidR25		; (5.8.2) R#25 YJK: the second half of
+	BEQ.S	ActAdjNY		; AdjustBuf and AdjustSpr (R#18's shift
+	ADD.W	#16,D2			; + 4: YJKADJ).
+ActAdjNY:
 
 	MOVE.W	(AdjustBuf,D2.W*4),AdjustX+10
 	MOVE.B	(AdjustBuf+2,D2.W*4),VERPAN+3
@@ -13496,6 +13503,10 @@ VDP8CON:
 	MOVE.B	MidAdj,D2		; Playfield R#18 (Lilly's Saga sets R#18
 					; just after re-enabling sprites).
 	AND.W	#$000F,D2
+	BTST	#3,MidR25		; (5.8.2) YJK: 4 dots right (YJKADJ).
+	BEQ.S	VDP8CNY
+	ADD.W	#16,D2
+VDP8CNY:
 	MOVE.L	(AdjustSpr.w,PC,D2.W*4),D1
 SPR2On:
 	BTST	#0,$DFF005
@@ -13816,6 +13827,13 @@ ARET:	SWAP	D2
 ; SCREEN 5 on the MSX2+ machine (V9Scr5: the plane pointers step with it,
 ; AcCoRutGBY5; phase 2 step 1, Docs/msx2plus_phase2.md); elsewhere kept.
 ; SP2 (R#25 bit 0) is not shown yet.
+; (5.8.2) YJK (R#25 bit 3) delays the whole picture 4 dots on the V9958
+; (openMSX VDP::execHorAdjust: horizontal adjust + 4, re-synced at the next
+; line on a change of R#18 or of that bit): wherever R#18's shift is
+; applied it is + 4 on YJK lines (YJKADJ: AdjustBuf/AdjustSpr's second
+; half, Adj5Calc, Adj8TCalc, MidR25; RTG: RtgPut). Any R#25 write raises
+; the adjust event (VDPR9Ev). Criterion's planet band (SCREEN 12, R#18 = 4)
+; cancels it: before, it showed 4 dots left of its SCREEN 5 title below.
 VDPR25:	TST.B	V9958On
 	BEQ.S	ARET
 	MOVE.B	D2,V9R25
@@ -14038,6 +14056,23 @@ AdjustSpr:
 	DC.W	INISPR2*$100+$51,FINSPR2*$100+$83	;  3
 	DC.W	INISPR2*$100+$51,FINSPR2*$100+$82	;  2
 	DC.W	INISPR2*$100+$50,FINSPR2*$100+$83	;  1
+; (5.8.2) YJK: + 4 (AdjustBuf's second half).
+	DC.W	INISPR2*$100+$52,FINSPR2*$100+$82	;  0: +4
+	DC.W	INISPR2*$100+$51,FINSPR2*$100+$83	;  1: +3
+	DC.W	INISPR2*$100+$51,FINSPR2*$100+$82	;  2: +2
+	DC.W	INISPR2*$100+$50,FINSPR2*$100+$83	;  3: +1
+	DC.W	INISPR2*$100+$50,FINSPR2*$100+$82	;  4: 0
+	DC.W	INISPR2*$100+$4F,FINSPR2*$100+$83	;  5: -1
+	DC.W	INISPR2*$100+$4F,FINSPR2*$100+$82	;  6: -2
+	DC.W	INISPR2*$100+$4E,FINSPR2*$100+$83	;  7: -3
+	DC.W	INISPR2*$100+$56,FINSPR2*$100+$82	;  8: +12
+	DC.W	INISPR2*$100+$55,FINSPR2*$100+$83	;  9: +11
+	DC.W	INISPR2*$100+$55,FINSPR2*$100+$82	; 10: +10
+	DC.W	INISPR2*$100+$54,FINSPR2*$100+$83	; 11: +9
+	DC.W	INISPR2*$100+$54,FINSPR2*$100+$82	; 12: +8
+	DC.W	INISPR2*$100+$53,FINSPR2*$100+$83	; 13: +7
+	DC.W	INISPR2*$100+$53,FINSPR2*$100+$82	; 14: +6
+	DC.W	INISPR2*$100+$52,FINSPR2*$100+$83	; 15: +5
 
 ; (4.0) The beam-timed R#23/R#2 handlers of SCREEN 5-8 (VDP17m5, m7, m8:
 ; a BPL1MOD jump written at the Amiga line the beam was in, and page-end
@@ -28693,6 +28728,10 @@ AcCoRutAdjust:
 
 	MOVE.B	3(A0),D1		; VDP ($12)
 	AND.W	#$000F,D1
+	BTST	#3,6(A0)		; (5.8.2) R#25 YJK: AdjustBuf's second half,
+	BEQ.S	ACAdjNY			; R#18's shift + 4 (YJKADJ); D1 bit 4
+	ADD.W	#16,D1			; for ACAdj27.
+ACAdjNY:
 	MOVE.W	#$0102,(A3)+
 	TST.B	V9Fm32			; (4.0) SCREEN 5 on the V9958 scrolling with
 	BNE.S	ACAdj5			; R#26: the 32-bit fetch (Adj5Calc).
@@ -28703,6 +28742,11 @@ AcCoRutAdjust:
 	BRA.S	ACAdjW
 ACAdj5:
 	MOVEM.L	D1-D2/D5,-(SP)
+	IFD	TURBOR
+	TST.B	BMSWide			; (5.8.1) A wide SCREEN 8 top (ACAdj5T).
+	BNE	ACAdj5T
+ACAdj5n:
+	ENDC
 	BSR	Adj5Calc		; D1 = delay (1-63)
 	MOVE.W	D1,D5
 	BSR	AdjCon1
@@ -28711,7 +28755,8 @@ ACAdj5:
 	BRA.S	ACAdjW
 ACAdj27:
 	MOVEM.L	D2/D5,-(SP)
-	MOVE.W	D1,D5			; R#18 low nibble: 0 = 0, 1-7 = -1..-7,
+	MOVEQ	#15,D5			; R#18 low nibble: 0 = 0, 1-7 = -1..-7,
+	AND.W	D1,D5
 	BEQ.S	ACAdjS0			; 8-15 = +8..+1.
 	CMP.W	#8,D5
 	BCC.S	ACAdjSP
@@ -28720,7 +28765,11 @@ ACAdj27:
 ACAdjSP:NEG.W	D5
 	ADD.W	#16,D5
 ACAdjS0:ADD.W	#32,D5
-	ADD.W	D4,D5			; D (25-47)
+	BTST	#4,D1			; (5.8.2) YJK: + 4.
+	BEQ.S	ACAdjS1
+	ADDQ.W	#4,D5
+ACAdjS1:
+	ADD.W	D4,D5			; D (25-51)
 	BSR	AdjCon1
 	MOVE.W	D4,(A3)+
 	MOVEM.L	(SP)+,D2/D5
@@ -28749,6 +28798,9 @@ AcCoAdjRet:
 	RTS
 
 	CNOP	0,8
+; R#18's horizontal adjust (low nibble): BPLCON1, then the window's
+; horizontal start (DIWSTRT/DIWSTOP low byte); index 0-15 = the nibble,
+; 16-31 = the nibble with YJK on (below).
 AdjustBuf:
 	DC.W	$8800,$A100	;  0
 	DC.W	$44FF,$A000	; -1
@@ -28766,6 +28818,25 @@ AdjustBuf:
 	DC.W	$8833,$A400	;  3
 	DC.W	$8822,$A300	;  2
 	DC.W	$8811,$A200	;  1
+; (5.8.2) YJK (R#25 bit 3): the V9958 delays the picture 4 dots, so
+; R#18's shift + 4 (openMSX VDP::execHorAdjust; YJKADJ). Index 16 + the
+; nibble; BPLCON1 for a delay of 32 + shift, the window from $A1 + shift.
+	DC.W	$8844,$A500	;  0: 0 + 4 = +4
+	DC.W	$8833,$A400	;  1: -1 + 4 = +3
+	DC.W	$8822,$A300	;  2: -2 + 4 = +2
+	DC.W	$8811,$A200	;  3: -3 + 4 = +1
+	DC.W	$8800,$A100	;  4: -4 + 4 = 0
+	DC.W	$44FF,$A000	;  5: -5 + 4 = -1
+	DC.W	$44EE,$9F00	;  6: -6 + 4 = -2
+	DC.W	$44DD,$9E00	;  7: -7 + 4 = -3
+	DC.W	$88CC,$AD00	;  8: +8 + 4 = +12
+	DC.W	$88BB,$AC00	;  9: +7 + 4 = +11
+	DC.W	$88AA,$AB00	; 10: +6 + 4 = +10
+	DC.W	$8899,$AA00	; 11: +5 + 4 = +9
+	DC.W	$8888,$A900	; 12: +4 + 4 = +8
+	DC.W	$8877,$A800	; 13: +3 + 4 = +7
+	DC.W	$8866,$A700	; 14: +2 + 4 = +6
+	DC.W	$8855,$A600	; 15: +1 + 4 = +5
 
 AdjustBuf2:
 	DC.W	$CC77,$78B8	;  0
@@ -28784,6 +28855,29 @@ AdjustBuf2:
 	DC.W	$CCAA,$7BBB	;  3
 	DC.W	$CC99,$7ABA	;  2
 	DC.W	$CC88,$79B9	;  1
+
+	IFD	TURBOR
+; (5.8.1) A wide SCREEN 8 top's line (BMSWide, above BMSLine): its own step
+; and delay (Adj8TCalc), and its pointers again when R#26/R#27 changed on a
+; line without a pointer event (from the last one's R#23).
+ACAdj5T:
+	CMP.W	BMSLine,D7
+	BCC	ACAdj5n
+	BSR	Adj8TCalc
+	MOVE.W	D1,D5
+	BSR	AdjCon1
+	MOVE.W	D4,(A3)+
+	CMP.W	BlGbyLn,D7
+	BEQ.S	ACAdj5w
+	MOVE.L	A0,-(SP)
+	MOVE.W	BlGbyLn,D1
+	LEA	(TabRasDATA.L,D1.W*8),A0
+	BSR	AcCoGBY8W
+	MOVE.L	(SP)+,A0
+ACAdj5w:
+	MOVEM.L	(SP)+,D1-D2/D5
+	BRA	ACAdjW
+	ENDC
 
 ; (4.0) BPLCON1 for a delay of D5.W lores dots (0-63), both playfields:
 ; bits 0-3 of D in PFxH2-5, bit 4 in PFxH6, bit 5 in PFxH7. Out: D4.W.
@@ -28806,9 +28900,10 @@ AdjCon1b7:
 
 ; (4.0) SCREEN 5 on the V9958 (32-bit fetch, FMODE $D): the data offset at
 ; the window's left edge is W = (8*(R#26 & 31) - R#27 - s18) & 255 (s18 is
-; R#18's shift, which also moves the window), from AdjCur (the adjust event
-; in effect: +3 R#18, +5 R#27, +7 R#26). Out: D1.W = BPLCON1 delay, D2.W =
-; bytes to add to the plane pointers (0, 4, .., 28; SP2 .., 60). Uses D1, D2.
+; R#18's shift, + 4 with YJK, which also moves the window), from AdjCur (the
+; adjust event in effect: +3 R#18, +5 R#27, +6 R#25, +7 R#26). Out: D1.W =
+; BPLCON1 delay, D2.W = bytes to add to the plane pointers (0, 4, .., 28;
+; SP2 .., 60). Uses D1, D2.
 ; (4.1.2) The 32-bit fetch runs from DDFSTRT $38 (DdfSync), aligned to its
 ; 16-cycle unit, so the hardware delay is BPLCON1 & 31 (AGA takes it modulo
 ; the fetch width) and the window's left edge shows fetched dot 32 - delay.
@@ -28842,7 +28937,10 @@ Adj5Nn:	LSL.W	#3,D2			; 8n
 	BRA.S	Adj5S0
 Adj5SP:	NEG.W	D1
 	ADD.W	#16,D1			; 8-15: +8..+1
-Adj5S0:	SUB.W	D1,D2
+Adj5S0:	BTST	#3,AdjCur+6		; (5.8.2) R#25 YJK: the V9958 delays the
+	BEQ.S	Adj5Y0			; picture 4 dots: s18 + 4 (YJKADJ).
+	ADDQ.W	#4,D1
+Adj5Y0:	SUB.W	D1,D2
 	MOVE.W	#255,D1			; The line's dots less one: 255, or 511
 	TST.B	Adj5EE			; for SP2 (5.2: not an even|even line).
 	BNE.S	Adj5Mk
@@ -29468,6 +29566,10 @@ AcCoRutGBY5T:
 	RTS
 	CNOP	0,4
 AcCoRutGBY8T:
+	IFD	TURBOR
+	TST.B	BMSWide			; (5.8.1) Scrolled with R#26/R#27.
+	BNE	AcCoGBY8W
+	ENDC
 	MOVEQ	#0,D1
 	MOVE.B	4(A0),D1	; VDP ($17)
 	ADD.B	D7,D1
@@ -29528,6 +29630,78 @@ AcCoRutGBY8T:
 	MOVE.W	#$00FC,(A3)+
 	MOVE.W	D1,(A3)+
 	RTS
+
+	IFD	TURBOR
+; (5.8.1) A SCREEN 8 (YJK) top above a V9958 SCREEN 5 bottom that scrolls
+; with R#26 (BMSWide). The V9958 scrolls SCREEN 8 as SCREEN 5: the line
+; shows dots W..W+255 of the row, wrapped, with W = (8*(R#26 & 31) - R#27 -
+; s18) & 255 (Adj8TCalc). The frame runs the bottom's 32-bit fetch from
+; DDFSTRT $38 (BMSPost, DdfSync), so the pointers step 4 bytes into the
+; 64-byte row (BMSConv8: each row twice) and BPLCON1 does the rest, as for
+; SCREEN 5's layout 1. Before, the top took Adj5Calc's delay (AcCoRutAdjust
+; with V9Fm32) without the step, the wrap or that window: Criterion's
+; rotating planet above its title logo (vblank R#26/R#27 = 1Fh/06h, one dot
+; every 8 frames) stopped short on the right and jumped back every 32 dots.
+; SP2 (R#25 bit 0) is not modelled here: one page, R#26 & 31.
+; In: A0 = the line's events (R#23 at 4), D7 = the line. Uses D1.
+	CNOP	0,4
+AcCoGBY8W:
+	MOVE.L	D2,-(SP)
+	BSR.S	Adj8TCalc		; D2 = bytes into the row.
+	MOVEQ	#0,D1
+	MOVE.B	4(A0),D1		; VDP ($17)
+	ADD.B	D7,D1
+	LSL.L	#6,D1
+	ADD.W	D2,D1
+	ADD.L	#SCREENP,D1
+	MOVE.W	#$00E0,D2
+AcCoG8WL:
+	MOVE.W	D2,(A3)+
+	SWAP	D1
+	MOVE.W	D1,(A3)+
+	SWAP	D1
+	ADDQ.W	#2,D2
+	MOVE.W	D2,(A3)+
+	MOVE.W	D1,(A3)+
+	ADDQ.W	#2,D2
+	ADD.L	#2*BMSPAGE,D1
+	CMP.W	#$0100,D2
+	BNE.S	AcCoG8WL
+	MOVE.L	(SP)+,D2
+	RTS
+; (5.8.1) Adj8TCalc: Adj5Calc for the wide SCREEN 8 top (one 256-dot page,
+; whatever the bottom's layout): from AdjCur, D1.W = BPLCON1 delay (0-31),
+; D2.W = bytes to add to the plane pointers (0, 4, .., 28).
+Adj8TCalc:
+	MOVEQ	#31,D2
+	AND.B	AdjCur+7,D2		; R#26
+	LSL.W	#3,D2
+	MOVEQ	#7,D1
+	AND.B	AdjCur+5,D1		; R#27
+	SUB.W	D1,D2
+	MOVEQ	#15,D1
+	AND.B	AdjCur+3,D1		; R#18 low nibble -> s18
+	BEQ.S	Adj8TS0
+	CMP.W	#8,D1
+	BCC.S	Adj8TSP
+	NEG.W	D1			; 1-7: -1..-7
+	BRA.S	Adj8TS0
+Adj8TSP:NEG.W	D1
+	ADD.W	#16,D1			; 8-15: +8..+1
+Adj8TS0:BTST	#3,AdjCur+6		; (5.8.2) R#25 YJK: the V9958 delays the
+	BEQ.S	Adj8TY0		; picture 4 dots: s18 + 4 (YJKADJ).
+	ADDQ.W	#4,D1
+Adj8TY0:SUB.W	D1,D2
+	SUBQ.W	#1,D2			; (W - 1) & 255: W = 0 takes the last
+	AND.W	#255,D2			; step and the row's copy.
+	MOVEQ	#31,D1
+	AND.W	D2,D1			; f - 1 (0..31)
+	SUB.W	D1,D2			; 32k
+	LSR.W	#3,D2			; 4k bytes
+	NEG.W	D1
+	ADD.W	#31,D1			; delay 32 - f (0..31)
+	RTS
+	ENDC
 
 ; (4.0) Pair split, at the split line and before the bottom's plane
 ; pointers: the bottom mode's state, since the frame runs the top mode's
@@ -31585,6 +31759,9 @@ BMSFmOk:
 	JSR	MCBDraw			; (turbo R) SCREEN 3 below SCREEN 5.
 	ENDC
 	SF	BMSOn
+	IFD	TURBOR
+	SF	BMSWide
+	ENDC
 	TST.W	MSplitL
 	BEQ	BMSPRet
 	TST.B	BMSPair
@@ -31615,6 +31792,14 @@ BMSPTopOK:
 	MOVE.L	#COPPER8P,BMSList
 BMSPL8:
 	ST	BMSOn
+	IFD	TURBOR			; (5.8.1) SCREEN 8 (or YJK) above a V9958
+	CMP.B	#$07,BMSTop		; SCREEN 5 that scrolls with R#26 (V9Fm32,
+	BNE.S	BMSPNw			; the 32-bit fetch for the frame): the top
+	TST.B	V9Fm32			; scrolls with R#26/R#27 too, from 64-byte
+	BEQ.S	BMSPNw			; rows (BMSWide: BMSConv8, AcCoGBY8W).
+	ST	BMSWide
+BMSPNw:
+	ENDC
 ; The bottom's registers at the split line: its pointers and R#18.
 	MOVE.W	MSplitL,D0
 	LEA	(TabRasDATA.L,D0.W*8),A0
@@ -31645,6 +31830,12 @@ BMSPPg:
 	MOVE.B	BMSTop,D2
 	SWAP	D2
 	MOVE.B	BMSBot,D2
+	IFD	TURBOR
+	TST.B	BMSWide			; (5.8.1) The rows' layout too.
+	BEQ.S	BMSPKy
+	OR.B	#$80,D2
+BMSPKy:
+	ENDC
 	TST.B	BMSCmd
 	BNE.S	BMSPFull
 	CMP.L	BMSKey,D2
@@ -31855,6 +32046,21 @@ VwlSub:	MOVE.L	A0,VwlRet
 ; worst, when the colours change.)
 	CNOP	0,4
 BMSPost:
+	IFD	TURBOR
+; (5.8.1) A wide SCREEN 8 top (BMSWide): the 32-bit fetch from the frame's
+; start ($000D: DdfSync then sets DDFSTRT $38, where the delay is BPLCON1 &
+; 31, as Adj8TCalc counts) and COPPER8's modulo for 64-byte rows less the
+; 36 bytes fetched. Else that list's -8 (32-byte rows, 64-bit fetch).
+	MOVE.W	#-8,C8AGA+2
+	MOVE.W	#-8,C8AGA+6
+	TST.B	BMSWide
+	BEQ.S	BMSPoNw
+	MOVE.W	#64-W5FETCH,C8AGA+2
+	MOVE.W	#64-W5FETCH,C8AGA+6
+	MOVE.W	#$000D,MCAGA+2
+	RTS
+BMSPoNw:
+	ENDC
 	TST.B	BMSOn
 	BEQ.S	BMSPoRet
 	MOVE.W	#$000F,MCAGA+2		; The top's fetch: 64-bit (SCREEN 8, or
@@ -31923,6 +32129,12 @@ BMSC8Inc:
 	LEA	PasPun8Fast,A2
 	LEA	TablaPun8Bpl,A5
 	MOVE.W	#BMSPAGE,D2
+	IFD	TURBOR
+	TST.B	BMSWide			; (5.8.1) 64-byte rows: planes 16 KB apart.
+	BEQ.S	BMSC8Pw
+	MOVE.W	#2*BMSPAGE,D2
+BMSC8Pw:
+	ENDC
 	MOVEQ	#(8*4),D3
 	MOVE.W	#$0100,D6
 	MOVE.W	#(8192/4)-1,D5		; Flag longs: 32 VRAM bytes each.
@@ -31938,6 +32150,21 @@ BMSC8Buc1:
 	CNOP	0,4
 BMSC8Rut:
 	CLR.L	-4(A4)
+	IFD	TURBOR
+	TST.B	BMSWide			; (5.8.1) Wide rows: the run's place, row
+	BEQ.S	BMSC8Nw			; * 64 + column * 4 (8 runs a row).
+	MOVE.W	#(8192/4)-1,D0
+	SUB.W	D5,D0
+	MOVEQ	#7,D1
+	AND.W	D0,D1
+	LSR.W	#3,D0
+	LSL.W	#4,D0
+	ADD.W	D1,D0
+	LSL.W	#2,D0
+	LEA	SCREENP,A0
+	ADD.W	D0,A0
+BMSC8Nw:
+	ENDC
 	TST.B	YjkOn8			; (5.2) YJK: the block converted first.
 	BEQ.S	BMSYjN
 	JSR	YjkBlk8
@@ -31991,6 +32218,17 @@ BMSYjM:
 	MOVE.L	(A2)+,(A1)
 	ADD.W	D2,A1
 	MOVE.L	(A2)+,(A1)
+	IFD	TURBOR
+	TST.B	BMSWide			; (5.8.1) And again 32 bytes on: each row
+	BEQ.S	BMSC8Nc			; twice, so the scrolled fetch wraps to
+	LEA	-4(A0),A1		; the row's start (as SCREEN 5's layout 1).
+	MOVEQ	#8-1,D0
+BMSC8Cp:
+	MOVE.L	(A1),32(A1)
+	ADD.W	D2,A1
+	DBF	D0,BMSC8Cp
+BMSC8Nc:
+	ENDC
 	SUB.W	D3,A2
 	DBF	D5,BMSC8Buc1
 	MOVEM.L	(SP)+,D0-D7/A0-A6
@@ -32056,6 +32294,9 @@ BMSCmd:		DC.B	0		; A VDP command ran since the last render.
 BMSFull:	DC.B	0		; Convert the whole top page.
 BMSK8:		DC.B	0		; SCREEN 8 entered with SCR0 kept for SCREEN 5,
 BMSK5:		DC.B	0		; SCREEN 5 entered with SCR0 kept for SCREEN 8.
+	IFD	TURBOR
+BMSWide:	DC.B	0		; (5.8.1) SCREEN 8 top in 64-byte rows (BMSPrep).
+	ENDC
 		EVEN
 BMSLine:	DC.W	0		; First line below the split.
 BMSC5Cnt:	DC.W	0
@@ -32802,6 +33043,9 @@ BANDMAX=24				; 12 steps of 16 lines + splits.
 TopR8:		DC.B	0		; Playfield R#8 (sprites on/off, SPD),
 MidAdj:		DC.B	0		; R#18,
 MidLinY:	DC.B	0		; R#23 (MIDSAMPLE).
+MidR25:		DC.B	0		; (5.8.2) R#25 with them (YJK: R#18 + 4),
+SegR25:		DC.B	0		; the longest segment's (SEGEND).
+		DS.B	3
 		EVEN
 BandOn:		DC.B	0		; Bands this frame (MiraInter0S).
 BandSprOn:	DC.B	0		; (4.0) A band with sprites on (BANDSHOT).
@@ -34566,7 +34810,11 @@ EEBufB:	DS.B	212*128		; (AmiMSX_V9958_v4.asm, EEPass).
 	SECTION	BMSPLIT,BSS_C
 ; --------------------------------
 	CNOP	0,8
+	IFD	TURBOR
+SCREENP:	DS.B	16*BMSPAGE	; (5.8.1: 64-byte rows for BMSWide)
+	ELSE
 SCREENP:	DS.B	8*BMSPAGE	; (4.0) The page above a bitmap-pair mode
+	ENDC
 					; split (BMSConv8/5): 8 planes of 256 lines.
 	DS.B	12*8
 

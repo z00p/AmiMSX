@@ -4,6 +4,14 @@ AmiMSX 4.x and 5.x are a community update of AmiMSX by Juan Antonio Gómez Gálv
 
 Please report problems as issues at https://github.com/z00p/AmiMSX/issues.
 
+## 5.9 (4 Dec 2026)
+
+The MSX turbo R machine (AmiMSX Turbo R) is no longer beta. The known issues left are listed in the guide and the readme.
+
+- **V9958: a YJK picture starts 4 dots right of the R#18 position**, as on the V9958 (openMSX: horizontal adjust + 4 with R#25 bit 3, re-synced at the next line). AmiMSX applied R#18 only, so SCREEN 10-12 pictures sat 4 dots left, and Criterion's planet band (SCREEN 12 with R#18 = 4) showed 4 dots left of the SCREEN 5 title below it. Fixed on AGA (bitplanes, 32-bit fetch, wide SCREEN 8 top, sprites) and RTG.
+
+- **Turbo R, AGA: Criterion's planet band.** A SCREEN 8 top above a scrolling V9958 SCREEN 5 (R#26/R#27) only took the part of the scroll under 32 dots: the planet ended short on the right, slid, then jumped back. It now scrolls as SCREEN 5 does (64-byte rows, 32-bit fetch window, pointer step per scroll).
+
 ## 5.8 (3 Dec 2026)
 
 Mostly the MSX turbo R machine (AmiMSX Turbo R, beta): a run of new turbo R games (PapaZero R, Criterion, Coaster Home Run R and Zero no Houkou R by suzuki-black, ASO, F-Nano 2, Zone Terra, Earth, Illusion City) against openMSX's FS-A1GT, then checked on a PiStorm A1200.

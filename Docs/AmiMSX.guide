@@ -1,11 +1,11 @@
 @database AmiMSX Emulator.
-@version $VER: AmiMSX.guide 5.8 (3.12.2026)
+@version $VER: AmiMSX.guide 5.9 (4.12.2026)
 @font topaz.font 8
 
 @node MAIN "AmiMSX Emulator."
                         <=------------------------=>
-                           AmiMSX Emulator v5.8
-                          ( 25.11.2026 - Freeware )
+                           AmiMSX Emulator v5.9
+                          ( 04.12.2026 - Freeware )
                         <=------------------------=>
                             for AMIGA computers.
 
@@ -52,7 +52,7 @@ source, with parts of his later v3.2/v3.5 source.  Accuracy comes first.
 game, the AmiMSX settings and your machine:
 https://github.com/z00p/AmiMSX/issues
 
-    - MSX turbo R (5.0, beta):  a Panasonic FS-A1GT with the R800, for
+    - MSX turbo R (5.0):  a Panasonic FS-A1GT with the R800, for
       fast CPUs, with your own firmware.
       (See @{"MSX turbo R" link TurboR}.)
 
@@ -258,14 +258,14 @@ window, a missing library).
 
 @node TurboR "AmiMSX Emulator."
 
-@{fg highlight}    MSX turbo R (beta):
-@{fg text}    -------------------
+@{fg highlight}    MSX turbo R:
+@{fg text}    ------------
 
     AmiMSX 5.x can be an MSX turbo R:  a Panasonic FS-A1GT, with the
 R800 CPU and its own instruction timing (and the MULUB/MULUW multiply
 instructions), BASIC 4.1 and MSX-DOS 2.31 from the machine's firmware,
 the S1990, the E6h timer, PCM sound (ports A4h/A5h), the GT's clock chip
-and its kanji ROM.  It is beta:  see the known issues below.
+and its kanji ROM.  See the known issues below.
 
     Only the AmiMSX Turbo R program has it (the Turbo R presets);  AmiMSX
 (the AGA 030, AGA and RTG presets) does not, as the turbo R support makes
@@ -309,21 +309,18 @@ as the MSX2+.  Without the kanji font, kanji characters are blank.
 @{fg highlight}    <*> Known issues:
 @{fg text}    -----------------
 
-    - Too slow on a 68030:  AmiMSX Turbo R is for PiStorm and BigMig.
-    - Criterion:  on AGA the planet band at the top of the title ends
-      short on the right, and on a real A1200 it can shift sideways
-      from frame to frame.
-    - PapaZero R:  in some frames the score bar starts a few lines low.
-    - F-Nano 2:  the course card before a race is black.
+    - SymbOS:  the turbo R machine has no WD2793 disk controller, so
+      SymbOS needs the MSX2 or MSX2+ machine.
     - The Rise (demo):  its second PSG (an add-on at ports 10h/11h, not
       part of the FS-A1GT) is not emulated.
     - Superiority Fighters:  Register mode waits for a microphone (PCM
       recording is not emulated).
     - No MIDI, and no speed difference between the R800's ROM and DRAM
       modes.
-    - Once, a key kept repeating at the MSX-DOS prompt (not reproduced).
     - BASIC:  the CALL KANJI screen is drawn small in the top-left
       corner.
+    - LostWord Episode 0:  stays blank on the RTG screen of a PiStorm
+      A1200 (it runs on the Amiga's own output, and on RTG in WinUAE).
 
     Please report others as issues on GitHub:
 https://github.com/z00p/AmiMSX/issues
@@ -418,7 +415,7 @@ THIS SOFTWARE...
     - For the RTG preset:  Picasso96 and a 16 or 32-bit screen mode of at
       least 544x460  (960x540 on a 1080p display), and a fast CPU
 
-    - For the MSX turbo R (beta):  a fast CPU and the FS-A1GT firmware,
+    - For the MSX turbo R:  a fast CPU and the FS-A1GT firmware,
       which is not included  (see @{"MSX turbo R" link TurboR})
 
     A stock 68020 A1200 runs AmiMSX, but slowly.  (See @{"Presets" link Presets}.)

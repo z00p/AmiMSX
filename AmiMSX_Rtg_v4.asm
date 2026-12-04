@@ -3757,7 +3757,8 @@ RtgSAx:	MOVE.W	D0,(A2)
 ; ---------------------------------------------------------------------------
 ; Line D7 (indices in A4) to the screen, unless it is as last frame: same 256
 ; indices (RtgLC), same palette and position (RtgLK). Row RfY0 + D7*s, x from
-; R#18's horizontal adjust (low nibble, 7 = centre: (R18 AND 15) ^ 7), the
+; R#18's horizontal adjust (low nibble, 7 = centre: (R18 AND 15) ^ 7; + 4
+; with R#25 YJK, as the V9958 delays the picture 4 dots: Main's YJKADJ), the
 ; rest of the row in the border colour; written s times.
 RtgPut:
 	MOVEM.L	D0-D7/A0-A2,-(SP)
@@ -3766,6 +3767,10 @@ RtgPut:
 	EOR.B	#7,D0
 	EXT.W	D0
 	SUBQ.W	#7,D0
+	BTST	#3,RfR25		; (5.8.2) R#25 YJK: 4 dots right (openMSX
+	BEQ.S	RtgPuY0			; VDP::execHorAdjust).
+	ADDQ.W	#4,D0
+RtgPuY0:
 	MOVEQ	#0,D5
 	MOVE.B	RtgScl,D5		; D5 = s
 	MULS.W	D5,D0

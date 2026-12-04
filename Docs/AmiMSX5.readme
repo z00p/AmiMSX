@@ -1,8 +1,8 @@
-Short:        MSX/MSX2/MSX2+/turbo R emulator, 5.8
+Short:        MSX/MSX2/MSX2+/turbo R emulator, 5.9
 Author:       Juan Antonio Gomez Galvez (GUS Entertainment / RED Soft)
 Uploader:     z00p (JCEC_1@yahoo.co.uk)
 Type:         misc/emu
-Version:      5.8
+Version:      5.9
 Replaces:     misc/emu/AmiMSX5.lha
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     68030 or better, AGA
@@ -40,7 +40,7 @@ Requirements
   games at full speed and Smooth display.
 - For the RTG preset: Picasso96 and a 16 or 32-bit screen mode of at
   least 544x460 (960x540 is best on a 1080p display), and a fast CPU.
-- For the MSX turbo R machine (beta, AmiMSX Turbo R): a fast CPU
+- For the MSX turbo R machine (AmiMSX Turbo R): a fast CPU
   (PiStorm, BigMig) and the FS-A1GT firmware, which is not included
   (see below).
 
@@ -55,8 +55,8 @@ Copy the AmiMSX drawer anywhere and start one of the preset icons:
             filter, smooth display
   RTG       the AGA preset on a Picasso96 (RTG) screen, with 50%
             scanlines (ToolTypes RTG and SCANLINES=50)
-  Turbo R AGA  the AGA preset with the MSX turbo R machine (beta)
-  Turbo R RTG  the RTG preset with the MSX turbo R machine (beta)
+  Turbo R AGA  the AGA preset with the MSX turbo R machine
+  Turbo R RTG  the RTG preset with the MSX turbo R machine
                (both start AmiMSX Turbo R)
 
 There are two programs:
@@ -75,7 +75,7 @@ the turbo R, and on every CPU. AmiMSX Turbo R runs MSX2 and MSX2+ games
 1 to 5% slower than AmiMSX (measured on a 68030/50). So AmiMSX leaves
 the turbo R out, and AmiMSX Turbo R is for turbo R software.
 
-MSX turbo R (beta, AmiMSX Turbo R only): put the Panasonic FS-A1GT's
+MSX turbo R (AmiMSX Turbo R only): put the Panasonic FS-A1GT's
 firmware in the drawer as Roms/fs-a1gt_firmware.rom (4 MB), and its
 kanji font as Roms/fs-a1gt_kanjifont.rom (256 KB, optional; without it
 kanji characters are blank). These are the names openMSX uses; the files
@@ -184,6 +184,15 @@ What's new
 - Cleaner exits when a screen, window or device can't be opened.
 
 See Docs/CHANGES_4.x.txt for the full list.
+
+New in 5.9
+----------
+- MSX turbo R is no longer beta.
+- YJK screens (SCREEN 10-12) start 4 dots further right, as on the
+  V9958 (MSX2+ and turbo R, AGA and RTG). Criterion's planet band now
+  lines up with the title under it.
+- Criterion (turbo R, AGA): the planet band at the top of the title
+  reaches the right edge and no longer slides sideways.
 
 New in 5.8
 ----------
@@ -621,20 +630,15 @@ Known limits
   display off, high notes of bright instruments can still sound harsh
   and vibrato is not played. Tremolo is not played on any machine.
 
-The MSX turbo R machine is beta. Known issues:
-- Too slow on a 68030: AmiMSX Turbo R is for PiStorm and BigMig.
-- Criterion: on AGA the planet band at the top of the title ends short
-  on the right, and on a real A1200 it can shift sideways from frame
-  to frame.
-- PapaZero R: in some frames the score bar starts a few lines low.
-- F-Nano 2: the course card before a race is black.
+MSX turbo R known issues:
+- SymbOS: the turbo R machine has no WD2793 disk controller, so SymbOS
+  needs the MSX2 or MSX2+ machine.
 - The Rise (demo): its second PSG (an add-on at ports 10h/11h, not part
   of the FS-A1GT) is not emulated.
 - Superiority Fighters: Register mode waits for a microphone (PCM
   recording is not emulated).
 - No MIDI, and no speed difference between the R800's ROM and DRAM
   modes.
-- Once, a key kept repeating at the MSX-DOS prompt (not reproduced).
 - BASIC: the CALL KANJI screen is drawn small in the top-left corner.
 - LostWord Episode 0: stays blank on the RTG screen of a PiStorm A1200
   (it runs on the Amiga's own output, and on RTG in WinUAE).

@@ -2,6 +2,10 @@
 
 What is planned after 4.9. Plans, not promises: the order can change, and this file is updated with each release. Details of each problem are in `open_issues.md`; finished work moves to `CHANGES_4.x.md`.
 
+## Shipped in 5.9
+
+MSX turbo R out of beta. V9958: a YJK picture starts 4 dots right of the R#18 position (AGA and RTG); Criterion's planet band on AGA. See `CHANGES_4.x.md`.
+
 ## Shipped in 5.8
 
 MSX turbo R fixes from a run of new turbo R games: 512 KB of RAM, Sound PSG+FM kept, the R800's VDP wait, DOS1 disks, the phantom drive B:, frames that mix screen modes. Line interrupts stay pending until S#1 is read (all machines). See `CHANGES_4.x.md`.
@@ -111,7 +115,7 @@ Main window (a tester, 31 Oct): Machine: sits a little tight against the left of
 
 Overclock in steps (a tester, 12 Nov): on the PiStorm, Emulation > Speed > Overclock made Space Manbow very smooth (its own slowdown gone), but Nemesis 2 ran far too fast with it, much like fMSX's unthrottled build. The guide says Overclock keeps the frame rate, so first find out why Nemesis 2 speeds up (what it paces itself on). Then consider a milder setting: a fixed extra share of Z80 time per frame (say +10-25%) instead of all the time left over.
 
-Turbo R (z00p, 3 Dec 2026, after 5.8's A1200 check): Criterion's planet band on AGA ends about 16 dots short on the right, and on the A1200 it can take a lower band's horizontal scroll (the band slid sideways, frame to frame; not in WinUAE). PapaZero R's HUD can start a few lines low (its DI stretch drifts in phase). F-Nano 2 v1.03's course card is black. Criterion stage 2: sprites in the black band under the city and a pink block by the score, not yet compared with openMSX.
+Turbo R (z00p, 4 Dec 2026): Criterion stage 2 shows sprites in the black band under the city and a pink block by the score, not yet compared with openMSX.
 
 ## Later
 
