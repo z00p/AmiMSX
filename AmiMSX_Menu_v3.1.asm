@@ -669,8 +669,15 @@ TRDb2:	MOVE.L	(A1)+,(A0)+
 	MOVE.L	#65536,D3
 	BSR	WRITEFILE
 	MOVE.L	#FMXRecO,D2
-	MOVE.L	#1048576,D3
+	MOVE.L	#FMXRECOSZ,D3
 	BSR	WRITEFILE
+	ENDC
+	IFD	SCCMIX
+	IFD	PSXREC			; (SCCMIX check build) SCC frames.
+	MOVE.L	#SccRecP,D2
+	MOVE.L	#4+1048576,D3
+	BSR	WRITEFILE
+	ENDC
 	ENDC
 	IFD	PSXREC			; (4.7, Sound mix check build) PSG
 	MOVE.L	#PsxRecInit,D2		; registers, pointers, writes (frame.W,
@@ -686,6 +693,11 @@ TRDb2:	MOVE.L	(A1)+,(A0)+
 	IFD	LAGLOG			; (4.7 lag test) LAGL block, see LagRec.
 	MOVE.L	#LagHdr,D2
 	MOVE.L	#LagEnd-LagHdr,D3
+	BSR	WRITEFILE
+	ENDC
+	IFD	STKPROBE		; (debug) the stack probe, last (StkRec).
+	MOVE.L	#StkRec,D2
+	MOVEQ	#32,D3
 	BSR	WRITEFILE
 	ENDC
 	BSR	CLOSEFILE
@@ -829,6 +841,9 @@ PROGRAMA:
 	OR.W	#$0010,MSX2NewMenu45b+10	; made).
 	OR.W	#$0010,MSX2NewMenuRM+10	; (5.7) RTG Screen Mode too
 RtgScanMenuOn:
+	IFD	AHI
+	JSR	AhiMenuInit		; (6.0) AHI: RTG and a 68040/060, else greyed
+	ENDC
 	JSR	SETUPSCREEN
 	TST.L	D0			; (4.0) No screen (low chip RAM): out.
 	IFND	NO_LUPA
@@ -6688,6 +6703,17 @@ WBTTNoRtg:
 	MOVE.L	D0,A0
 	JSR	RtgModeWord
 WBTTNoRtgM:
+	IFD	AHI
+	MOVE.L	D4,A0			; (6.0) AHIMODE=OFF|AUTO|<ID>: Sound
+	MOVE.L	$36(A0),A0		; Output and the AHI mode for this run
+	LEA	TTAHIM(PC),A1		; (AhiModeWord).
+	JSR	-$60(A6)		; FindToolType
+	TST.L	D0
+	BEQ.S	WBTTNoAhiM
+	MOVE.L	D0,A0
+	JSR	AhiModeWord
+WBTTNoAhiM:
+	ENDC
 	MOVE.L	D4,A0			; (4.5) SCANLINES[=n]: on the RTG play
 	MOVE.L	$36(A0),A0		; screen at 2x every second row n%
 	LEA	TTSCAN(PC),A1		; darker (no value: 50; at most 90),
@@ -6775,6 +6801,9 @@ TTPREFS:
 TTRTG:	DC.B	"RTG",0
 TTRTGM:	DC.B	"RTGMODE",0
 TTSCAN:	DC.B	"SCANLINES",0
+	IFD	AHI
+TTAHIM:	DC.B	"AHIMODE",0
+	ENDC
 
 ; -----------------------------------
 	CNOP	0,4
@@ -7185,6 +7214,9 @@ PONPREFS:
 	CMP.B	#3,PrefMix
 	SEQ	D0
 	BFINS	D0,MSX2NewMenu_MixS+10{7:1}
+	IFD	AHI
+	JSR	AhiShowTicks			; (6.0) Sound Output: Paula / AHI
+	ENDC
 	MOVE.B	PrefScan,D0			; RTG scanlines (Emulation > RTG Scanlines):
 	JSR	ScanSet				; the prefs' choice, if one, wins
 	JSR	ScanCode			; over the ToolType SCANLINES;
@@ -7436,6 +7468,9 @@ ACTUPREFS:
 	BSR	COGECHECK
 	SNE	PrefFilter
 	BSR	MixFromGUI		; Sound mix (4.7).
+	IFD	AHI
+	JSR	AhiFromGUI		; (6.0) Sound Output
+	ENDC
 	MOVEQ	#0,D2			; RTG scanlines: sub-items 0-6 =
 ScnFG:	MOVE.L	D2,D0			; PrefScan 1-7 (none ticked: as it
 	ROR.W	#5,D0			; was, PrefScan 0 and the ToolType's
@@ -7629,8 +7664,23 @@ PrefAmiM:	DC.B	0		; (5.5) Mouse as MSX Mouse: FFh = the
 PrefRtgMode:	DC.L	0		; (5.7) RTG play mode (Emulation > RTG
 					; Screen Mode > Pick Mode...): a ModeID, 0 =
 					; automatic (older file: 0). File byte 972.
+	IFD	AHI
+PrefAhi:	DC.B	0		; (6.0) Sound Output (Emulation > Sound
+					; Output): 0 = Paula (older file: 0), 1 =
+					; AHI. File byte 976.
+		DC.B	0		; (6.0) unused: PrefAhiMode on an even byte.
+PrefAhiMode:	DC.L	0		; (6.0) the AHI mode (Emulation > AHI Mode >
+					; Pick AHI Mode...): an AHI audio mode ID, 0
+					; = Automatic, AHI Prefs' default (older
+					; file: 0). File byte 978.
+	ENDC
 FINPREFS:
 BUCPREFS=FINPREFS-DIRPREFS
+	IFD	AHI
+	IFNE	PrefAhiMode-DIRPREFS-978
+	FAIL	"PrefAhiMode is not file byte 978"
+	ENDC
+	ENDC
 
 	DS.L	10
 	CNOP	0,8
@@ -7813,6 +7863,9 @@ SIREINTM:
 	IFD	MENU
 	JSR	MSXEMUL			; A5=Dir Prefs.
 	JSR	RtgPlayClose		; (4.5) the RTG play screen, OS back.
+	IFD	AHI
+	JSR	AhiTitle		; (AHI) what the play sounded on
+	ENDC
 	ENDC
 	IFD	TRACE
 	JSR	TraceDump		; Every return to the menu (Power ON,
@@ -7825,6 +7878,9 @@ SIREINTM:
 	ENDC				; crash.txt and the window title
 	IFD	PERF
 	JSR	PerfDump		; (4.0) also after a Power ON run
+	ENDC
+	IFD	W60LOG
+	JSR	W60Dump			; (debug) the frame-end log
 	ENDC
 	IFD	KEYKEEP			; (test builds) The key script runs again
 	CLR.L	KeyFrN			; from its start at each Continue/Power ON
@@ -8251,6 +8307,11 @@ AutoGoNow:
 	IFD	PERF
 	JSR	PerfDump		; Frame timing windows.
 	ENDC
+	IFD	AHIREPRO		; (test) AHI Repro: Paula, then AHI with
+	JSR	AhiRpRun		; Continue (the menu's own path), the
+	ST	LupaQuit		; report, then the program quits.
+	BRA	CONTROLNOGADS
+	ENDC
 	TST.B	DSK2NOM			; (5.6) Test hook 'D2=<a>[|<b>]': a second
 	BEQ.S	NoDsk2			; run with these disks in drives A (and B),
 	JSR	Disk2Next		; powered on with the same key script (a
@@ -8471,6 +8532,10 @@ MM_Emulation:
 	MJ	MM_Emulation,MN_EmulationBar0,CONTROLRET
 	MJ	MM_Emulation,MN_Mix,MS_Mix
 	MJ	MM_Emulation,MN_Filter,CONTROLRET
+	IFD	AHI
+	MJ	MM_Emulation,MN_AhiOut,MS_AhiOut
+	MJ	MM_Emulation,MN_AhiMode,MS_AhiMode
+	ENDC
 	MJ	MM_Emulation,MN_EmulationBar1,CONTROLRET
 	MJ	MM_Emulation,MN_Scan,MS_Scan
 	MJ	MM_Emulation,MN_RtgMode,MS_RtgMode
@@ -8550,6 +8615,17 @@ MS_RtgMode:				; (5.7) RTG Screen Mode
 	MJS	MS_RtgMode,MN_RtgPick,RtgModePick
 	MJS	MS_RtgMode,MN_RtgAuto,RtgModeAuto
 	MJEND	MS_RtgMode,NS_RtgMode
+	IFD	AHI
+MS_AhiOut:				; (6.0) Sound Output (ticks: ACTUPREFS)
+	MJS	MS_AhiOut,MN_AhiPaula,CONTROLRET
+	MJS	MS_AhiOut,MN_AhiOn,CONTROLRET
+	MJEND	MS_AhiOut,NS_AhiOut
+MS_AhiMode:				; (6.0) AHI Mode
+	MJS	MS_AhiMode,MN_AhiNow,CONTROLRET
+	MJS	MS_AhiMode,MN_AhiPick,AhiModePick
+	MJS	MS_AhiMode,MN_AhiAuto,AhiModeAuto
+	MJEND	MS_AhiMode,NS_AhiMode
+	ENDC
 
 MS_Speed:
 	MJS	MS_Speed,MN_SpeedNormal,CONTROLRET

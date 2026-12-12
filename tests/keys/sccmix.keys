@@ -1,0 +1,6 @@
+# SCC with the Sound mix (SCCMIX check runs): sound chip SCC, mix Mono, then the
+# generic play script.
+option sound 1
+option mix 2
+include play.keys
+62s   HELP          # back to the menu: the check build writes perf.bin

@@ -1,0 +1,7 @@
+# SCCMIX regression: sound SCC, mix Mono, Space taps through the titles, two
+# frame-exact snapshots. Same script for the master and SCCMIX builds.
+option sound 1
+option mix 2
+14s   SPACE 5 every 100 until 40s
+26s   SNAP
+42s   SNAP

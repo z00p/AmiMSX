@@ -99,7 +99,7 @@ A port left on Standard is never driven: its read is the old plain read, byte fo
 **Evidence.**
 - 4.1 switched the detection off (a build switch kept it for experiments), and 4.1.1 replaced it with the option and removed the probe code.
 - Tested in WinUAE with a build that dumps the raw pad bits into a keyboard matrix row: the option bytes load, each port's path runs, the plain configuration is byte-identical to before, and nothing spurious reaches the MSX. WinUAE's emulated pad never answered in the test harness (its keyboard-layout joystick is not live there), so the protocol itself was verified against WinUAE's source and not against a running pad.
-- Checked afterwards on a real A1200 with a KTRL CD32 pad: both fire buttons, Start/Play pausing and blue work; a plain joystick on Standard is unchanged. A Mega Multi adapter in its Standard mode first read as all seven CD32 buttons held (pin 9 never changes over the clocks), so Play paused the game: all seven at once is now taken as a plain pad. The same adapter in its CD32 mode did not answer the CD32 read in a later test (7 Nov 2026, AmiMSX 4.6 and the kit alike): only A and B worked, through the plain read. Whether that is the adapter or its setting is not known.
+- Checked afterwards on a real A1200 with a KTRL CD32 pad: both fire buttons, Start/Play pausing and blue work; a plain joystick on Standard is unchanged. A Mega Multi adapter in its Standard mode first read as all seven CD32 buttons held (pin 9 never changes over the clocks), so Play paused the game: all seven at once is now taken as a plain pad. The same adapter in its CD32 mode did not answer the CD32 read in a later test (7 Nov 2026, AmiMSX 4.6 and the kit alike): only A and B worked, through the plain read. Whether that is the adapter or its setting is not known. (Later: it answers FAmiga's low clock with a 200-read latch wait, read once a frame; see [One pad, two readers](#one-pad-two-readers-arnold).)
 
 **Look up.** Commits bee6430, 38d0b84, 4212d25; `PrefCD32`, `PrefCD32M`; notes in `Docs/open_issues.md` (the three CD32 entries).
 
@@ -130,6 +130,20 @@ CD32Ok2:
 **Why.** A real CD32 pad cannot report red, blue, yellow, green, both shoulders and play all pressed at once, so that pattern is a signature of "not a CD32 pad", and it can be used to reject it without the identification bits. The plain two-button read still runs, so the pad keeps working as a joystick.
 
 **Evidence.** Found when a plain pad was tried on a port set to CD32 pad. No measurement was recorded beyond the code review. **Look up:** commit 6530efb.
+
+### No single read suits every pad: offer two, per port (FAmiga)
+
+*FAmiga 1.00 (Afrotechmods), from 0.97.*
+
+**Problem.** The kit's read worked on the KTRL CD32 pad but gave wrong buttons on a KTRL CD32+ and on a Mega Multi adapter in CD32 mode. A read that clocks the other way round (pin 6 idling low, each button clocked out by a short high pulse) suited those two, but got about one read in four wrong on the first KTRL.
+
+**Why.** Not proven. The likely reason is that pads and adapters differ in which clock edge they shift on, or in how they treat pin 6's level when pin 5 falls, so one clock shape cannot suit all of them. FAmiga also tried picking the read from the pad's ID bits, and it was not reliable across testers' pads.
+
+**Fix.** FAmiga keeps both reads in one routine, chosen per port by a bit in a second register, and gives the player a menu choice for each port ("CD32 pad" or "KTRL CD32+"). Its readme tells the player to try the other choice if a held button flickers. The routine is in the kit as `cd32read.s`, with the image clock (pin 6 written from a copy of the port byte instead of toggled with `eor` on the register, which FS-UAE's and WinUAE's pad emulation can follow) and the two ID bits.
+
+**Evidence.** JOYTEST, one button held per run: on the KTRL CD32, the kit's read was right every time and the low clock about one in four wrong. On a KTRL CD32+, the low clock had 0 wrong in 640 reads and the kit's read 12. On the Mega Multi, the low clock was right on B, C and A and the kit's read was wrong. **Look up:** [kits/cd32pad](../kits/cd32pad/README.md#two-readers-picked-per-port).
+
+*Source: FAmiga 1.00 by Afrotechmods (freeware; the CD32 readers' changes are given with no conditions), `cd32read`/`cd32pads`; the low clock's idea from Keir Fraser's Amiga Test Kit and AROS's lowlevel.library, no code copied.*
 
 ## CD32 pads from C, with the operating system running (Arnold)
 
@@ -178,7 +192,7 @@ The directions still come from `JOY1DAT`. Red is fire 1, and blue, yellow and gr
 
 **Evidence.** Arnold's `padtest` Shell tool (commit 564e69c) showed the hardware bits, lowlevel.library's value and the hand read side by side. With the KTRL pad, lowlevel.library showed red only, and the hand read showed all seven buttons and the ID bits. The first hand read still decided CD32 or not from lowlevel.library's controller type. Two days later that was dropped for the menu option, after a plain joystick read as a CD32 pad lost its fire button.
 
-**Correction (November 2026).** The C above does not do what it says when built with gcc -O2. The NDK's `struct Custom` is not `volatile`, so the compiler removes the `custom.potgo = 0x6f00` write (the later 0xFF00 write overwrites it) and reads `POTINP` once for all nine bits. The pad never enters CD32 mode, and a held button reads as every bit at once. The objdump of Arnold 1.7's joystick code at its release flags shows exactly that, and so does `padtest` built at -O2, so the evidence above cannot be confirmed. The fix is to reach every chip register through a volatile pointer, `#define CUSTOM ((volatile struct Custom *)&custom)`. With it, the kit's `cd32test` reads a KTRL CD32 pad correctly on the PiStorm A1200: the ID bit at rest and each button on its own. The asm read never had the problem. Lesson: when a hardware read in C fails in a way that looks like a hardware fault, read the compiled code before blaming the pad.
+**Correction (November 2026).** The C above does not do what it says when built with gcc -O2. The NDK's `struct Custom` is not `volatile`, so the compiler removes the `custom.potgo = 0x6f00` write (the later 0xFF00 write overwrites it) and reads `POTINP` once for all nine bits. The pad never enters CD32 mode, and a held button reads as every bit at once. The objdump of Arnold 1.7's joystick code at its release flags shows exactly that, and so does `padtest` built at -O2, so the evidence above cannot be confirmed. The fix is to reach every chip register through a volatile pointer, `#define CUSTOM ((volatile struct Custom *)&custom)`. With it, the kit's `cd32test` reads a KTRL CD32 pad correctly on the PiStorm A1200: the ID bit at rest and each button on its own. The asm read never had the problem. Arnold 1.7.1 (8 Nov 2026) carries the fix, and nothing else. Lesson: when a hardware read in C fails in a way that looks like a hardware fault, read the compiled code before blaming the pad.
 
 **Look up.** Commits 5558bc9, 29f07cf, 564e69c; `read_cd32_buttons`, `padtest.c`; [kits/cd32pad](../kits/cd32pad/README.md), "The compiler trap in the C read".
 
@@ -186,9 +200,220 @@ The directions still come from `JOY1DAT`. Red is fire 1, and blue, yellow and gr
 
 - **Read once or twice a frame.** Old snippets say a vertical blank must pass between two reads. In practice that is not needed. AmiPCEngine 1.4 reads the pad twice a frame on RTG: once at the vertical blank, and again just before it emulates the frame, to cut lag (see [On a fast machine, start the frame late and read the pad again first](#on-a-fast-machine-start-the-frame-late-and-read-the-pad-again-first)). This has caused no trouble with real pads on CD32 adapters.
 - **Adapters send Start as play.** Use play for the console's Start or Run button. AmiPCEngine takes both shoulder buttons together as "back to the menu".
-- **The latch wait.** AmiMSX waits about 300 microseconds for pin 5 to fall before the first bit. Arnold waits about 50 microseconds. Both work with the pads above. If a pad or adapter loses the first button (blue), lengthen the wait.
+- **The latch wait.** AmiMSX waits about 300 microseconds for pin 5 to fall before the first bit. Arnold waits about 50 microseconds. Both work with the pads above. If a pad or adapter loses the first button (blue), lengthen the wait. AmiGameBoy later found a KTRL CD32 whose green, yellow and play buttons flicker with the 50 microsecond wait and are solid with 300 (see [A pad test in every build](#a-pad-test-in-every-build-amigameboy)), so 200 CIA reads is the safer default.
 - **The asm kit routine pushes three registers.** That is fine in most programs. In one like AmiMSX, where interrupts run on a borrowed A7, keep them in memory (see "No stack here" above).
 - **Directions in a nibble swap.** AmiPCEngine's first CD32 mapping put the d-pad into the buttons and the buttons into the d-pad. The bit order of the read is easy to mislabel, so test each button with a raw-bits tool (the kit's `cd32test`) before you map them.
+
+## A pad test in every build (AmiGameBoy)
+
+*AmiGameBoy 2.0, November 2026.*
+
+### Test the pad through the whole emulator, not only the read
+
+**Problem.** AmiGameBoy 2.0 took the kit's `cd32read.s` (FAmiga's two readers) in place of 1.0's read. In WinUAE everything passed: its emulated CD32 pad answers both clocks, with the ID bits on every read and no stray buttons. But WinUAE cannot hold a button down for a test, so no real press went through the new code before the A1200. There, on a KTRL CD32 pad, red and blue were solid and green, yellow and play flickered in the games. A day earlier the same pad had read "red only" in both AmiGameBoy and Arnold, which use the same kit read. A raw-bits tool on the host shows what the read returns, but not what the game sees after the mapping, the config file and the emulated joypad register.
+
+**Before.** The kit's latch wait, 35 CIA reads (about 50 microseconds, FAmiga's figure):
+
+```
+        move.w  d4,CUSTOM+POTGO         ; pin 5 low: the pad latches its buttons
+        move.w  _cd32_latch,d2          ; the latch wait
+.latch: tst.b   CIAAPRA
+        dbf     d2,.latch
+        ...
+_cd32_latch:    dc.w    35
+```
+
+**After.** A test cartridge for the guest machine, `PadTest.gb`, made by a script in the repo (`tools/padtest_rom.py`, our own code and font, no third-party data). It draws one line for each Game Boy button: the button's name, the CD32 button mapped to it in the default config, and a box that fills while the game sees the button held. It runs until it is quit, so the tester holds a button, looks and takes a photo, with nothing to time. With it, three named builds showed the cause in one sitting. The 1.0 read (200-read wait) and the kit's read with a 200-read wait were solid on every button, and the kit's read with 35 flickered. So the fix is the wait, not the reader:
+
+```
+	IFND	HY_CD32LATCH
+HY_CD32LATCH	=35			; test switch: the latch wait in CIA reads
+	ENDC
+_cd32_latch:	dc.w	HY_CD32LATCH		; release builds: -DHY_CD32LATCH=200
+```
+
+**Why.** Pin 5 carries the pot capacitor, and on this pad it had not fallen after 50 microseconds, so the pad was still latching when the clocking began and the later bits came and went. 200 CIA reads (about 300 microseconds) is the time [Drive pin 6 high before pin 5 falls](#drive-pin-6-high-before-pin-5-falls) gives. The same test settled the Mega Multi adapter (CD32 mode, Mega Drive pad), which needs FAmiga's low clock *and* the long wait. It also showed that the adapter does not send Start on either read: Start is the adapter's own menu button (see [A pulsing button can be the adapter's auto-fire](#a-pulsing-button-can-be-the-adapters-auto-fire)).
+
+**Evidence.** PiStorm A1200, port 2, PadTest.gb, the photos read button by button:
+
+| Pad | Read | Wait (CIA reads) | Result |
+|---|---|---|---|
+| KTRL CD32 | low clock | 35 | red, blue solid; green, yellow, play flicker |
+| KTRL CD32 | 1.0 read | 200 | all solid |
+| KTRL CD32 | kit, normal clock | 200 | all solid |
+| Mega Multi | normal clock | 35 or 200 | A flickers into Select; B reads as A + B |
+| Mega Multi | low clock | 35 | nothing at all |
+| Mega Multi | low clock | 200 | A and B solid; Start not sent |
+
+Later (21 Nov) the adapter turned out to have auto-fire set on A at some point, and in Arnold a second reader was in play; see [One pad, two readers](#one-pad-two-readers-arnold). The low clock with the 200-read wait, once a frame, is still the setting for this adapter.
+
+**Look up.** AmiGameBoy `tools/padtest_rom.py`, `src/hybrid/cd32read.s` (`HY_CD32LATCH`); kit [cd32read.s](../kits/cd32pad/README.md#two-readers-picked-per-port).
+
+### Recommendation: ship a pad test with each emulator
+
+The test cartridge took a minute to run and replaced a day of guessing, and it is just as useful to a user with an odd pad as it is to us. So:
+
+- **Make one for each guest machine**, in the machine's own format: a Game Boy cartridge, an MSX ROM, a PC Engine HuCard, a CPC disk. It reads the guest's own joypad register, so it tests the whole path: the host read, the mapping, the config file and the emulated hardware.
+- **What it shows:** one line for each guest button, with the host button that drives it and a box filled while held, plus the read in use if there is a choice (AmiGameBoy's `Pad = CD32 pad` or `KTRL CD32+`). Big enough to read on a phone photo of a TV.
+- **No time limit** and no console output, so the tester presses when ready and photographs the screen (see [Give the tester a test they can do](13-working-with-claude.md#give-the-tester-a-test-they-can-do-and-a-tool-that-records-it)).
+- **Our own code and graphics only**, built by a script in the repo, so it can go in the release archive under the emulator's licence. No logos and no copied boot code (the Game Boy cartridge carries no Nintendo logo, so it runs only in an emulator, which is all it is for).
+- **Ship it in the archive**, in the same drawer as the program, and point to it in the ReadMe's pad section: "If a button flickers or does nothing, run PadTest, try the other Pad setting, and send a photo with your pad's name."
+- **Keep the host-side tool as well**: the kit's `cd32test` shows the raw bits before any mapping, and the two together say whether a fault is in the read or after it.
+
+## Two pads at once, and the controllers tested so far (AmiPCEngine)
+
+*AmiPCEngine 2.4, November 2026.*
+
+### Read a CD32 port before a plain read of the other port
+
+**Problem.** AmiPCEngine 2.4 added two players: a pad on each port makes the emulated PC Engine see a multitap. On the PiStorm A1200, with a joystick on port 1 and a KTRL CD32 pad on port 2 (set to "KTRL CD32+" or "CD32 Joypad"), the KTRL's face buttons did nothing. Its directions worked, and its shoulders made the fighter jump. The same pad worked on port 2 with port 1 on None, and on port 1 with the joystick on port 2. With the joystick adapter still plugged into port 1 but port 1 set to None, the KTRL worked, so the adapter was not the cause.
+
+**Before** (`src/Main.asm`, AmiPCEngine 2.4 RC1): port 1 was always read first.
+
+```
+LeePads:
+	MOVE.L	PadRut1,A0	; port 1 (joystick: POTGO $FF00, then a POTINP read)
+	JSR	(A0)
+	...
+	MOVE.L	PadRut2,A0	; port 2 (CD32 pad: cd32read)
+	JSR	(A0)
+```
+
+**After** (`src/Main.asm`, commit 1d82c56, switch `NO_PADORD`): a CD32 pad on port 2 is read first.
+
+```
+	MOVE.L	PadRut2,D0
+	CMP.L	#PadCD2,D0	; "CD32 Joypad" on port 2?
+	BEQ.S	.p2first
+	CMP.L	#PadKL2,D0	; "KTRL CD32+" on port 2?
+	BEQ.S	.p2first
+	...
+.p2first:
+	MOVE.L	D0,A0
+	JSR	(A0)		; the CD32 read before any plain read
+	MOVE.B	D3,JoyX(A3)	; port 2 = player 1
+	...			; then port 1, into player 2
+```
+
+**Why.** Not proven. "Shoulders make him jump, face buttons dead" is how this pad behaves when it is not being read as a CD32 pad: in its joystick mode a shoulder button is Up, and our CD32 read then finds no CD32 answer and drops the buttons. The only difference between the failing order and the working ones was a plain read of port 1 (a POTGO write and a POTINP read) a few microseconds before the CD32 read pulled pin 5 low. With the CD32 read first, the plain read comes after it, which is the order that already worked with the pads swapped.
+
+**Evidence.** PiStorm A1200, Art of Fighting VS mode and PadTest.pce. Before: KTRL on port 2 with a joystick on port 1, face buttons dead in 1 of 1 runs; KTRL on port 1 with the joystick on port 2, all buttons fine. After (test build "Pad Order"): KTRL face buttons fine on port 2 with the joystick on port 1. Two CD32 pads at once (port 2 read first, port 1 straight after) also worked.
+
+**Look up.** AmiPCEngine commit 1d82c56 (`NO_PADORD`); the kit's [cd32read.s](../kits/cd32pad/README.md#two-readers-picked-per-port).
+
+### The controllers tested so far
+
+All on the PiStorm A1200, read through the kit's `cd32read` with the 200-read latch wait, and checked with each emulator's pad test. A switchable pad answers the way it is read: clocked as a CD32 pad it answers as one; read as a joystick it falls back to its own joystick mode.
+
+| Controller | "CD32 Joypad" | "KTRL CD32+" | "Joystick" (plain read) |
+|---|---|---|---|
+| KTRL CD32 (standard, Super Nintendo shape) | all buttons | all buttons | red and green fire 1, yellow and blue fire 2, shoulders send Up |
+| PlayStation 2 pad through a PlayStation-to-Amiga adapter | see the next table | not tried | two fire buttons (cross, triangle), circle sends Up |
+| Mega Multi adapter, CD32 mode, 3-button Mega Drive pad | misread (bits slip a place) | A red, B blue, C forward shoulder, all solid read once a frame; Start not sent (it opens the adapter's menu) | not tried |
+
+The KTRL and the PlayStation adapter put the CD32 colours in the same places on the diamond, so one mapping suits both. AmiPCEngine's default:
+
+| Position | KTRL | PlayStation | CD32 bit | PC Engine |
+|---|---|---|---|---|
+| bottom | red | cross | red | II |
+| right | blue | circle | blue | I |
+| left | green | square | green | Select |
+| top | yellow | triangle | yellow | Run |
+| shoulders | L, R | L1, L2 | left, right shoulder | I, II |
+| start | (none) | Start | play | Run |
+| - | - | R1, R2, Select | not sent by the adapter | - |
+
+So bottom and right give II and I, which keeps II to the left of I as on a PC Engine pad. The weak spot is Run on a face button: a stray press pauses most games. A layout choice (and the PC Engine's six-button pad) is planned for 2.5.
+
+### A test matrix for every release with two players
+
+The bug above only showed with one pad type in each port in one order, so a one-pad test would never have found it. Before a release with two players, run the pad test with:
+
+1. Each pad type alone on each port (the other on None).
+2. Each pair of types, both ways round (a CD32 pad on port 1 and a joystick on port 2, then swapped).
+3. Two CD32 pads at once.
+4. A two-player game in VS mode, checking that each pad drives its own player.
+
+The symptom to watch for is a pad falling back to its joystick mode: directions fine, face buttons dead, a shoulder or a button acting as Up.
+
+## One pad, two readers (Arnold)
+
+*Arnold 2.1.1, November 2026.*
+
+### lowlevel.library's extra ports can be the joystick port again
+
+**Problem.** Arnold 2.1 reads the CD32 pad in port 2 itself, then ORs in what lowlevel.library reports on its ports 2 and 3, so that USB pads under Poseidon work too. On the test PiStorm A1200, a Mega Multi adapter in CD32 mode pulsed fire 2 in PadTest.dsk, with either Pad setting, a shorter latch wait, a wider clock pulse and one read a frame. The KTRL CD32 seemed fine. A test build that also logged lowlevel's ports showed that Arnold's own read saw *no* buttons at all from the adapter on "KTRL CD32+". A and B reached the game only through lowlevel.library's port 3, and the pulsing was that port.
+
+**Before** (`amiga_joy.c`, 2.1): the USB ports are read on every frame.
+
+```c
+	if (LowLevelBase && !Sys_JoyPortOnly) {
+		for (port = 2; port < 4; port++) {
+			ULONG v = ReadJoyPort(port);
+			...	/* game controller or joystick: OR'd into the CPC joystick */
+```
+
+**After** (`amiga_joy.c`, 2.1.1, switch `NO_USBPADS`): only when the user asks for USB pads (Controls menu, `USBPADS=`, `usbpads=` in the prefs; off by default).
+
+```c
+	if (LowLevelBase && !Sys_JoyPortOnly && Sys_UsbPads) {
+```
+
+**Why.** On this A1200 the USB stack (Poseidon 4.5) had only a mouse attached, yet `ReadJoyPort(3)` returned a game controller that followed the pad in the joystick port button for button. So lowlevel.library was a second reader of the same pad, with its own CD32 read, in the same frame as ours. Two readers clock the pad at different times and with different timing, and an adapter that scans a Mega Drive pad behind the CD32 protocol does not keep up. After the adapter was unplugged and plugged back in, port 3 changed to "unknown" with blue toggling while nobody touched the pad.
+
+**Evidence.** `LLPorts`, a Shell tool printing `ReadJoyPort(0..3)` on every change, with the Mega Multi in port 2:
+
+```
+    0  p0 00000000  p1 10800000  p2 00000000  p3 10400000
+    1  p0 00000000  p1 10400000  p2 00000000  p3 10400000   <- p3 follows p1 (red), one sample ahead
+  125  p0 00000000  p1 10000000  p2 00000000  p3 40000000   <- after a replug: type unknown
+  241  p0 00000000  p1 10000000  p2 00000000  p3 40800000   <- blue toggling with the pad untouched
+  242  p0 00000000  p1 10000000  p2 00000000  p3 40000000
+```
+
+The test build's keys.log, one line when the CPC joystick changed: Arnold's own read (`raw`, ID bit only) and lowlevel's port 3:
+
+```
+joy 20 raw 00000100 ll2 00000000 ll3 10800000   <- fire 2 from port 3 (blue), none from our read
+joy 10 raw 00000100 ll2 00000000 ll3 10400000   <- fire 1 from port 3 (red)
+```
+
+With the USB ports off, the KTRL CD32 on "CD32" gave blue, red, green and yellow solid, and the Mega Multi on "KTRL CD32+" gave A and B solid (with the change below). PsdDevLister listed one USB device: the mouse.
+
+**Look up.** Arnold `amiga_joy.c` (`Sys_UsbPads`), `host_amiga.c` (`KEYLOG_LL` test builds); `Docs/agent_notes/release-2.1.1.md`.
+
+### An adapter may not take reads back to back
+
+**Problem.** With lowlevel's ports out of the way, the Mega Multi on "KTRL CD32+" was solid in Arnold's read at the start of each frame, but fire 2 still flickered on screen.
+
+**Before.** Arnold reads the pad again when the game reads the joystick, up to 4 times a frame, to cut lag ([Controller lag: the frame boundary and a late start](#controller-lag-the-frame-boundary-and-a-late-start-arnold)).
+
+**After** (`host_amiga.c`, 2.1.1, switch `NO_KTRLONCE`): a pad on the low clock is read once a frame, as CD32 games read a pad.
+
+```c
+	if (jr_n >= JR_MAX || n - jr_last < JR_GAP) return;
+#ifndef NO_KTRLONCE
+	if (Sys_PadType == 2) return;   /* KTRL CD32+: once a frame */
+#endif
+```
+
+**Why.** The re-reads are at least 2 ms of CPC time apart, but the CPC runs faster than real time, so on the host they can come much closer than a real game's once-a-frame read. The adapter reads its Mega Drive pad between CD32 reads; with reads close together, it answers before it has a fresh value. The KTRL CD32 on the normal clock took the re-reads without trouble.
+
+**Evidence.** Mega Multi, "KTRL CD32+", USB ports off: with re-reads, fire 2 flickered on screen (the start-of-frame log was clean); with `JOYREREAD=0` and in the 2.1.1 build, A and B were solid, one press and one release each in the log.
+
+### A pulsing button can be the adapter's auto-fire
+
+**Problem.** Earlier in the same hunt, A on the Mega Multi pulsed on and off at a steady rate in every reader: Arnold's, PadTest's hand read and lowlevel.library's.
+
+**Why.** The adapter has per-button auto-fire, set from its own menu. Hold Start for about a second to open it (the LED flashes); hold a button and press Up or Down to set its auto-fire speed, 1 to 4, where 1 is off; press Start to leave. Up and Down on their own change the mode (LED: yellow CD32, green Standard, blue Alternate, red light gun). That is also why Start never reaches the Amiga. In CD32 mode it sends A as red, B blue, C the forward shoulder, X green, Y yellow, Z the reverse shoulder and Mode as play.
+
+**How to tell.** A steady, regular toggle on one button, seen the same way by every reader including lowlevel.library, is the pad or the adapter, not the read. Turn auto-fire off before changing code. A read fault looks different: bits slipping a place, the ID bits coming and going, or several buttons at once.
+
+### Notes for every emulator
+
+- **One reader per pad.** If the host also asks lowlevel.library (or anything else) for USB pads, make it an option, off by default, and check with a port lister which of its ports are real on the tester's machine.
+- **Log every source the input comes from**, not only your own read. Here the bug was invisible until the log showed where fire 2 came from.
+- **Re-test the old claims after a cause is found.** Arnold 2.1's ReadMe said the KTRL worked on both settings and the Mega Multi's A was unreliable. Both were measured with the second reader in place.
 
 ## Keyboard mapping
 

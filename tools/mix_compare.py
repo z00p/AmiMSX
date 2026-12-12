@@ -11,11 +11,14 @@ Writes <prefix>_ours_mono.wav / _ours_stereo.wav (14-bit, as Paula plays it)
 for listening.
 
 Usage: python tools/mix_compare.py <capture prefix> [--start 15] [--from s] [--secs s]
+       [--rate 48000]   (MIX48: Synth(rate=), the rate's N a frame with the
+                         fraction carried, as the 68k)
 """
 import argparse, wave
 import numpy as np
 import fm_synth as fm
 import psg_synth as ps
+import psg_compare as pc
 from psg_compare import load, FRAME, metrics, fmt
 from math import gcd
 from scipy.signal import resample_poly
@@ -33,31 +36,40 @@ def logs(prefix):
 
 def render(prefix, n, f0, f1, pan):
     F, P = logs(prefix)
-    syn, psg = fm.Synth(n), ps.Psg(n, pan=pan)
+    syn = fm.Synth(n, rate=pc.RATE) if pc.RATE else fm.Synth(n)
+    psg = pc.psg(n, pan)
+    ns = pc.frame_ns(n, f1)
     fmo, pl, pr = [], [], []
     for f in range(f1):
         for _, r, v in F.get(f, []):
             syn.write(r, v)
-        e = [(int(x * n), r, v) for x, r, v in P.get(f, [])]
+        syn.n = ns[f]
+        e = [(int(x * ns[f]), r, v) for x, r, v in P.get(f, [])]
         if f < f0:
             for _, r, v in e:
                 psg.write(r, v)
             syn.frame()
             continue
         fmo += syn.frame()
-        a, b = psg.frame(e)
+        a, b = psg.frame(e, ns[f])
         pl += a
         pr += b
     return np.array(fmo), np.array(pl), np.array(pr)
 
 
-def agc(L, R, n):
-    """The automatic gain and the 14-bit output (psg_synth.Gain)."""
+def agc(L, R, n, ns=None):
+    """The automatic gain and the 14-bit output (psg_synth.Gain); ns: each
+    frame's N (--rate), else n."""
     g, ks = ps.Gain(), []
     oL, oR = np.zeros(len(L)), np.zeros(len(R))
-    for i in range(0, len(L) - n + 1, n):
-        oL[i:i + n], oR[i:i + n] = g.frame([L[i:i + n], R[i:i + n]])
+    i, ns = 0, iter(ns or [])
+    while True:
+        k = next(ns, n)
+        if i + k > len(L):
+            break
+        oL[i:i + k], oR[i:i + k] = g.frame([L[i:i + k], R[i:i + k]])
         ks.append(g.k)
+        i += k
     return oL, oR, np.array(ks)
 
 
@@ -77,10 +89,15 @@ def main():
     ap.add_argument("--start", type=float, default=15)
     ap.add_argument("--from", dest="t0", type=float, default=5)
     ap.add_argument("--secs", type=float, default=40)
+    ap.add_argument("--rate", type=int, help="(MIX48) a run-time rate")
     a = ap.parse_args()
     n, fs = a.n, a.n / FRAME
+    if a.rate:
+        pc.set_rate(a.rate)
+        n, fs = pc.NFIX >> 16, a.rate
     f0 = int((a.start + a.t0) / FRAME)
     f1 = f0 + int(a.secs / FRAME)
+    ns = pc.frame_ns(n, f1)[f0:] if a.rate else None
     fmo, pl, _ = render(a.prefix, n, f0, f1, ps.PAN_MONO)
     mix = fmo + pl
     ref, rr = load(a.prefix + "_mix.wav")
@@ -97,20 +114,20 @@ def main():
           f"  peak mix {np.abs(mix).max()} (mix units; 8128 = full scale at gain x1)")
     # what the PSG alone and the FM alone would have the gain do
     for name, L in (("mix", mix), ("FM only", fmo)):
-        _, _, ks = agc(L, L, n)
+        _, _, ks = agc(L, L, n, ns)
         t = np.bincount(ks, minlength=ps.AGC_N) / len(ks)
         ch = (np.diff(ks) != 0).sum() / (len(ks) * FRAME / 60)
         print(f"gain with {name:8s}: " + "  ".join(f"x{ps.AGC_G[i]:.2f} {100 * t[i]:4.1f}%" for i in range(ps.AGC_N) if t[i])
               + f"   changes/min {ch:.1f}")
-    _, _, kmix = agc(mix, mix, n)
-    _, _, kfm = agc(fmo, fmo, n)
+    _, _, kmix = agc(mix, mix, n, ns)
+    _, _, kfm = agc(fmo, fmo, n, ns)
     d = kfm - kmix
     print(f"frames where the PSG pulled the music down: {100 * (d > 0).mean():.1f}%"
           f" (by 3 dB {100 * (d == 1).mean():.1f}%, 6 dB+ {100 * (d >= 2).mean():.1f}%)")
-    oL, oR, _ = agc(mix, mix, n)
+    oL, oR, _ = agc(mix, mix, n, ns)
     save(a.prefix + "_ours_mono.wav", oL, oR, fs)
     _, sl, sr = render(a.prefix, n, f0, f1, ps.PAN_STEREO)
-    oL, oR, _ = agc(fmo + sl, fmo + sr, n)
+    oL, oR, _ = agc(fmo + sl, fmo + sr, n, ns)
     save(a.prefix + "_ours_stereo.wav", oL, oR, fs)
 
 

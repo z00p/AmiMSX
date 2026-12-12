@@ -1042,3 +1042,53 @@ The same trick keeps a mapper off every other game's hot path. Street Fighter II
 **Evidence.** 14 test programs for the block instructions give the same results as openMSX. Space Manbow 2's title in consecutive-frame bursts: 0 late splits on AGA and RTG, was 2 in 32 frames. Full regression: 53 of 87 titles changed, as expected when long copies at boot now take real time; the sheets checked showed gameplay drift (enemies, score and positions moved), no corruption.
 
 **Look up.** Commit ec132fa; notes `Docs/agent_notes/blockint_2026-11-03.md`; `tools/make_blktest.py`.
+
+## The turbo R and the VDP (AmiMSX)
+
+### A line interrupt stays pending until the game reads S#1
+
+**Problem.** PapaZero R, at the start of its first town: now and then one frame showed the 3D view down to the bottom of the screen with no HUD (AGA and RTG alike).
+
+**Before** (`AmiMSX_Main_v3.1.asm`, from the 3.1 source): a line interrupt the Z80 could not take counted down and expired after 7 lines.
+
+    SUBQ.B  #1,PetInt38(A3)     ; the request runs out after 7 lines
+
+**After** (commit 32684dd, 5.8): with IE1 on the request stays until S#1 is read; the countdown is kept for IE1 off.
+
+    BTST    #4,DVDP0(A3)        ; IE1 on: FH and the request stay up
+    BNE     InterRun            ; until the game reads S#1
+    SUBQ.B  #1,PetInt38(A3)     ; IE1 off: FH during its own line only
+
+*Source: AmiMSX 5.9, AmiMSX_Main_v3.1.asm (freeware, used with permission).*
+
+**Why.** On the V9938 and V9958 the line interrupt flag (FH, S#1 bit 0) stays set once raised, and with IE1 on it holds the INT line until the game reads S#1. However long the Z80 keeps interrupts off, it takes the interrupt at its next EI. PapaZero R's main loop runs with interrupts off for 22 to 24 lines (DI at line 142, EI at 166). When that stretch covered the HUD split at line 159, the old countdown dropped the request at line 165, the split never ran, and the game's handler did its frame work at the VBlank instead.
+
+**Evidence.** A debug build that logs the line interrupt as pseudo register writes showed the DI and EI lines and the drop at 165. After the fix the split comes at the EI line (166 to 182 in the late frames), as in openMSX. Smoke tests unchanged.
+
+**Look up.** Commit 32684dd; `FastInterRun` in `AmiMSX_Main_v3.1.asm`.
+
+### The R800 waits for the VDP; the Z80 does not
+
+**Problem.** ASO (turbo R) lost its bottom HUD: its line interrupt changed the display before the VDP had drawn the last line.
+
+**Before** (`AmiMSX_Main_v3.1.asm`, 5.7): the R800 reached the VDP ports 98h to 9Bh at full speed, through the same handlers as the Z80.
+
+**After** (commit eea5849, 5.8): in R800 mode those ports go through a wait first.
+
+    R8LINE=397                  ; R800 time units per line
+    VIOGAP=54                   ; 62 ticks of 7.16 MHz in those units
+    ...
+        SUB.L   VioLast,D2      ; time since the last VDP access
+        SUB.L   #VIOGAP,D2
+        BPL.S   \@n             ; the gap has passed
+        ADD.W   D2,(A3)         ; otherwise the R800 waits out the rest
+        ...
+    \@n: MOVE.L  D1,VioLast     ; this access is the new last one
+
+*Source: AmiMSX 5.9, AmiMSX_Main_v3.1.asm (freeware, used with permission).*
+
+**Why.** The turbo R's S1990 holds the R800 on ports 98h to 9Bh until 62 ticks of 7.16 MHz have passed since its last VDP access, so the VDP keeps up (openMSX has this, measured on a real turbo R). The Z80 mode is not held. Without the wait the R800 got through its VDP writes in a fraction of the real time, so ASO's timed display change landed early. If the wait runs past the end of the line while interrupts are off, the access moves into the next line.
+
+**Evidence.** ASO's line interrupt now changes the display after the VDP's last line and the bottom HUD shows, as in openMSX; checked on a PiStorm A1200. The Z80 machines (MSX, MSX2, MSX2+) don't use this path.
+
+**Look up.** Commit eea5849; `R8VIO` and `VIOGAP` in `AmiMSX_Main_v3.1.asm`.

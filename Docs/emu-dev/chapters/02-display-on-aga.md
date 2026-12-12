@@ -725,3 +725,28 @@ COLOR00 also fills the border, the trap of [the Arnold lesson above](#black-pens
 **Evidence.** In the Parodius scene the probe counted 0 to 24 bytes actually changed against about 260 words written, and the dirty tiles fell from 17 to 3-8 a frame. On its own this fix only took Parodius from 17 to 19 frames a second. The other lesson was the real cause, which is why it pays to count before you fix. Both together are behind the regression figures above.
 
 **Look up.** Commit faee2c7; switch `NO_VRAMSAME`; `writeVDP_02`, `EscribeVRAM2`, `EscribeVRAM3`.
+
+## The V9958's own position rules (AmiMSX)
+
+### A YJK picture sits 4 dots right of the other modes
+
+**Problem.** Criterion (an MSX turbo R game) draws a rotating planet band in SCREEN 12 above a SCREEN 5 title. On AGA and on RTG the band started 4 dots left of the title block under it and ended short on the right. PapaZero R's SCREEN 11 title had the same 4-dot error, but nothing under it showed it up.
+
+**Before** (`AmiMSX_Main_v3.1.asm`, 5.8): the horizontal adjust (R#18) moved every line the same way, whatever its mode.
+
+    Adj5S0: SUB.W   D1,D2           ; D1 = the dots R#18 shifts the picture
+
+**After** (commit 7a73f70, 5.9): on a line with YJK on (R#25 bit 3) the shift is 4 dots more.
+
+    Adj5S0: BTST    #3,AdjCur+6     ; R#25: YJK on this line?
+            BEQ.S   Adj5Y0
+            ADDQ.W  #4,D1           ; the V9958 shows a YJK line 4 dots later
+    Adj5Y0: SUB.W   D1,D2
+
+*Source: AmiMSX 5.9, AmiMSX_Main_v3.1.asm (freeware, used with permission).*
+
+**Why.** At the same R#18 setting the V9958 shows a YJK line 4 dots to the right of a line in any other mode. openMSX models it as "horizontal adjust + 4 when R#25 bit 3 is set", taken up at the next line when either changes. Criterion sets R#18 to 4 on its band lines, which cancels the delay, so on the real chip the band lines up with the SCREEN 5 picture below. An emulator that applies R#18 alone puts the band 4 dots left. The extra 4 dots must go everywhere the shift is used: here the bitplane scroll, the 32-bit fetch window, a wide SCREEN 8 top, the sprites and the RTG blit.
+
+**Evidence.** Criterion's band now spans exactly the title's columns on AGA and RTG, and PapaZero R's title sits 4 dots right of a SCREEN 5 picture, both as in openMSX. A real A1200 showed the band aligned. The 15-title smoke tests (normal and turbo R builds) did not change, because none of those titles uses YJK: a regression suite says nothing about a mode it never shows.
+
+**Look up.** Commit 7a73f70; `YJKADJ` in `AmiMSX_Main_v3.1.asm`; `RtgPut` in `AmiMSX_Rtg_v4.asm`.

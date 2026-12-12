@@ -6,7 +6,7 @@ Usage: python tools/make_release.py [build/AmiMSX] [release/AmiMSX4] [turbo R bu
 AGA and RTG presets; the optional third is the TURBOR build, shipped as
 "AmiMSX Turbo R" for the Turbo R AGA and RTG presets. Without it those are left out.)
 Output: <out>/AmiMSX/ (the drawer) + <out>/AmiMSX.info (its icon) and
-<out>/AmiMSX5.readme. Icons: the presets' (make_presets.py), a tool icon for
+<out>/AmiMSX6.readme. Icons: the presets' (make_presets.py), a tool icon for
 AmiMSX and a drawer icon drawn the same way; the guide and keyboard picture
 keep the icons of the original 3.1 package (AmiMSX_asm.lha)."""
 import os, re, shutil, struct, subprocess, sys, textwrap
@@ -118,18 +118,21 @@ def draw_drawer(label=None):
     return im
 
 
-# (5.1) The drawer's layout, from a tester's Workbench snapshot of the test drawer
-# on the A1200 (16 Nov 2026): the two programs on top, the AmiMSX presets in the
-# left column and the turbo R ones on the right. The guide takes the place of
-# the test drawer's Roms (firmware isn't shipped) and MVD_Files the free spot
-# under Turbo R RTG. Icons missing from a build (no turbo R, no guide) are skipped.
-WINDOW = (314, 53, 507, 411)                  # the AmiMSX drawer's window: left, top, width, height
+# (6.0) The drawer's layout as a grid (a tester, 12 Dec 2026: tidy the icon order).
+# Top: the two programs. Then one row per machine, one column per display:
+# MSX presets AGA 030 / AGA / RTG / RTG AHI, the turbo R ones under their
+# display (no turbo R AGA 030). Bottom: the guide, Docs and MVD_Files.
+# Icons missing from a build (no turbo R, no guide) are skipped.
+COLS = (55, 175, 295, 415)                     # column centres
+WINDOW = (314, 53, 507, 340)
 LAYOUT = {
-    "AmiMSX.info": (8, 59), "AmiMSX Turbo R.info": (210, 59),
-    "Docs.info": (81, 136), "AmiMSX.guide.info": (283, 136),
-    "RTG.info": (73, 197), "AGA.info": (73, 256), "AGA 030.info": (74, 316),
-    "Turbo R AGA.info": (275, 197), "Turbo R RTG.info": (273, 258),
-    "MVD_Files.info": (283, 316),
+    "AmiMSX.info": (19, 8), "AmiMSX Turbo R.info": (239, 8),
+    "AGA 030.info": (COLS[0] - 31, 96), "AGA.info": (COLS[1] - 31, 96),
+    "RTG.info": (COLS[2] - 31, 96), "RTG AHI.info": (COLS[3] - 31, 96),
+    "Turbo R AGA.info": (COLS[1] - 31, 166), "Turbo R RTG.info": (COLS[2] - 31, 166),
+    "Turbo R RTG AHI.info": (COLS[3] - 31, 166),
+    "AmiMSX.guide.info": (COLS[0] - 43, 240), "Docs.info": (COLS[1] - 23, 236),
+    "MVD_Files.info": (COLS[2] - 23, 236),
 }
 
 
@@ -164,14 +167,15 @@ def main():
         shutil.copy(turbor, os.path.join(d, "AmiMSX Turbo R"))
         shutil.copy(os.path.join(BASE, "Pics", "AmiMSX.info"), os.path.join(d, "AmiMSX Turbo R.info"))
     else:
-        for f in ("Turbo R AGA", "Turbo R AGA.info", "Turbo R RTG", "Turbo R RTG.info"):
+        for f in ("Turbo R AGA", "Turbo R AGA.info", "Turbo R RTG", "Turbo R RTG.info",
+                  "Turbo R RTG AHI", "Turbo R RTG AHI.info"):
             os.remove(os.path.join(d, f))
     for f in ("AmiMSX2.data", "AmiMSX2.mapper", "AmiMSX4.romdb", "AmiMSX4.diskdb"):
         shutil.copy(os.path.join(BASE, f), os.path.join(d, f))
     amiga_text(os.path.join(BASE, "Docs", "AmiMSX.guide"), os.path.join(d, "AmiMSX.guide"))
     amiga_text(os.path.join(BASE, "Docs", "CHANGES_4.x.md"), os.path.join(d, "Docs", "CHANGES_4.x.txt"), wrap=76)
-    amiga_text(os.path.join(BASE, "Docs", "AmiMSX5.readme"), os.path.join(d, "AmiMSX5.readme"))
-    amiga_text(os.path.join(BASE, "Docs", "AmiMSX5.readme"), os.path.join(out, "AmiMSX5.readme"))
+    amiga_text(os.path.join(BASE, "Docs", "AmiMSX6.readme"), os.path.join(d, "AmiMSX6.readme"))
+    amiga_text(os.path.join(BASE, "Docs", "AmiMSX6.readme"), os.path.join(out, "AmiMSX6.readme"))
     amiga_text(os.path.join(BASE, "Docs", "LICENSE.emu2413"), os.path.join(d, "Docs", "LICENSE.emu2413"))
     shutil.copy(os.path.join(BASE, "Pics", "Keyboard.Iff"), os.path.join(d, "Docs", "Keyboard.Iff"))
     shutil.copy(os.path.join(BASE, "Pics", "Keyboard.Iff.info"), os.path.join(d, "Docs", "Keyboard.Iff.info"))

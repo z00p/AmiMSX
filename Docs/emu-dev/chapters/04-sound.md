@@ -362,6 +362,58 @@ AmiMSX 4.7 can play the PSG in software and mix it with the FM synthesis into on
 
 **Look up.** Commits f915fb2 (the mix), bbeb7ce (the latch); `tools/psg_synth.py`, `tools/psx_check.py`; option `mix` in key scripts.
 
+## Drums made by switching a chip mode (AmiMSX, AmiMasterGear)
+
+Many games build their drums and bass from a mode of the sound chip rather than from its normal tones: the MSX-Music chip's rhythm mode, the Sega chip's periodic noise. The game switches the mode on and off, sometimes several times a second. An emulator can get each mode right on its own and still get the switch wrong, and then exactly one sound in the tune comes out as a harsh, pitched smear or screech while everything else sounds fine. This has happened twice. Both times the first suspects were the wavetables, the mixer or the volume. Neither was the cause.
+
+When a tester reports one rough synth or drum sound and the rest is clean:
+
+1. Log the game's sound register writes in the reference emulator and look for mode bits that change during the passage (rhythm mode, noise feedback type), and how often.
+2. Follow what the emulator does on each change, not only in the steady state: which channels change owner, which sample or table Paula is given, and what Paula is still playing at that moment.
+3. Build named A/B test programs that change only the switch handling, so the tester can answer by ear.
+
+### A rhythm-mode flag that was ignored: channels played as instruments
+
+**Problem.** A tester on the A1200 PiStorm: Illusion City's music had a harsh distortion in one part, AmiMSX 5.3, FM sound on.
+
+**Before** (`AmiMSX_FM_v4.asm`, 5.3): register 0Eh was ignored. With its bit 5 set, channels 7-9 belong to the five drums, but the FM engine went on playing them as melodic instruments from their frequency and instrument registers.
+
+**After** (commit 71b8f3e, then 095c531): channels 7-9 are silent as instruments while rhythm mode is on, and the five drums (bass drum, snare, tom, cymbal, hi-hat) are synthesised from them as on the chip.
+
+**Why.** The game makes its drum hits by sliding channel 7's pitch in rhythm mode, where the chip turns that into a drum. Played as an instrument, the same slide was a 6 kHz to 2.6 kHz sweep every 1.1 s: the screech the tester heard. The first suspects (aliasing in the wavetables, the mix limiter) were real but smaller faults, and fixing them did not remove it.
+
+**Evidence.** The tester's video passage was matched in a WinUAE recording of 5.3 (the same sweep, the same pattern, in the FM output); the reference emulator has no sweep, and with the fix it is gone. Drums against the reference: each within about 2 dB, envelope correlation 0.97-0.999. On the A1200 the tester called the drums excellent and most of the distortion gone.
+
+**Look up.** AmiMSX commits 71b8f3e, 095c531; `tools/fm_synth.py` (the model).
+
+### A noise sample swap that Paula did not take in time
+
+**Problem.** A tester on the A1200 PiStorm, AmiMasterGear 1.2, Paula sound: Jumping Jack'son's bass synth sounded rough, much worse than every WinUAE recording of the same build.
+
+**Before** (`src/Amg10.asm`, `AmgPsgPlay`, 1.2): white and periodic noise are two Paula samples, so a mode change stops the channel, waits the old period plus two lines (40 lines at most), points it at the other sample and starts it again. The new period was written before the stop:
+
+	MOVE.W	D1,$D6(A6)		; the new period (the bass: 1400-3400)
+	...
+	MOVE.W	#$0008,$96(A6)		; AUD3 off
+	...				; wait the old period / 227 + 2 lines, at most 40
+	MOVE.W	#$8008,$96(A6)		; AUD3 on
+
+**After** (switch `AMG_NOISESTOP`):
+
+	MOVE.W	#124,$D6(A6)		; the byte after this one: fastest
+	MOVE.W	#$0008,$96(A6)		; AUD3 off
+	...				; wait the old period / 227 + 2 lines, no cap
+	MOVE.W	D1,$D6(A6)		; the new period
+	MOVE.W	#$8008,$96(A6)		; AUD3 on: the new sample from its start
+
+*Source: AmiMasterGear 1.2, src/Amg10.asm (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission).*
+
+**Why.** A real Paula does not stop a channel the moment its DMA bit is cleared. It finishes the current word, and the second byte of that word plays at the period the register holds when that byte starts (state 3 in the Hardware Reference Manual's audio state diagram). With the slow bass period already written, the stop took far longer than the wait, DMA came back on before Paula had stopped, and Paula never reloaded: the old white-noise sample (16,384 steps) played on at the bass pitch. WinUAE stops the channel at once, so no recording on the PC could show it. The fix plays that last byte at Paula's fastest period and writes the real period only just before the restart. The 40-line cap went too, since any wait shorter than the old period lets the old sample run on the same way.
+
+**Evidence.** A model of Paula's stop, fed the game's writes, put the old sample at the bass pitch on 29-41% of the switches with the 1.2 code, none with the fix. On the A1200 the tester played five named builds ("1.2", "Noise off", "Noise at 1.1 level", "Tone 2 beside noise", "Noise restart fix") and the restart fix cured it.
+
+**Look up.** AmiMasterGear switch `AMG_NOISESTOP` (branch `sound-ab`); `tools/sndab_paula.py` (the stop model), `tools/rec_linein.py` (recording the A1200's line-out on the PC).
+
 ## HDMI sound through AHI, and one tone for both outputs (Arnold)
 
 *Arnold.* On the PiStorm, Emu68 has an AHI driver that plays sound over the Pi's HDMI output. Arnold 1.6 added it as a second sound path on the RTG screen, next to Paula. Arnold uses the driver only through AHI, as any program would, so its own code needs no driver-specific part beyond a mode ID.
@@ -424,3 +476,279 @@ AmiMSX 4.7 can play the PSG in software and mix it with the FM synthesis into on
 **Evidence.** The settings copy the Amiga's own filters; they were not measured against a real CPC or GX4000, whose output stage is still to be looked up. Bright on Paula is the 1.6 conversion, unchanged.
 
 **Look up.** `Sys_AudioTone`, `audio_tone`, `led_filter_off`, `led_filter_back`; notes `Docs/agent_notes/release-1.7.md`.
+
+## A listening test the tester can actually answer (AmiMSX)
+
+Telling a tester "the new build should sound cleaner" and handing over two programs rarely gets a clear answer.
+Real-hardware listening is slow: a game has to reach the right spot, the two builds play at different moments,
+and loudness changes win every comparison. What worked on AmiMSX's FM and Sound Mix fixes was to do the hard part on the PC,
+then hand the tester a short, fair listening test before asking for a hardware check.
+
+### The method
+
+1. **Record what the emulator actually sends to Paula, inside WinUAE.** A check build writes each frame's samples
+   (and their inputs, for example FM, PSG and output words) to a file, driven by a key script so every run plays
+   the same passage. This is the ground truth: no speaker, room or phone microphone in it.
+2. **Prove the spec replays it exactly.** A Python model of the output stage, fed the recorded inputs, must give
+   the recorded output sample for sample (AmiMSX: 0 frames differ in 7,742). Then every "what if" below is a
+   measurement, not a guess.
+3. **Measure before you play anything.** Scan every recording you have for where the fault bites: how many frames,
+   how far, where. The worst moments go into the clips. Sometimes the answer is "almost never". Say so, and let
+   the tester's ear decide whether it matters.
+4. **Build the best possible case, B.** Compute the output with the fault removed altogether (for a limiter: no
+   limiter, no clipping). No fix can beat B. If the tester can't hear A from B, stop: there is nothing to fix.
+5. **Make the clips fair.**
+   - A (now) and B (ideal) at **the same volume**. Louder always sounds better.
+   - **An exaggerated example first** (the fault driven three or four times harder), labelled as such, so the
+     tester knows what the sound is before listening for it.
+   - **The difference alone** (A minus B) at its real volume, so the tester can hear how small it is.
+   - Hold each sample for its period when you upsample to 48 kHz, as Paula does. Don't interpolate.
+   - Clips of 4 to 7 seconds, around the worst moment, with the time of that moment given.
+6. **Package it for a phone.** One MP3 in a fixed order with timestamps in the caption (exaggerated, A, B, A, B),
+   plus an HTML page with an audio player per clip (MP3s embedded as data URIs) and a one-line note on what
+   isn't in them (Paula's filter, the amp, any sound path you couldn't record).
+7. **Ask one question:** "Can you hear a difference between A and B?" Use named answers. Not blind X/Y:
+   the tester asked for named builds.
+8. **If B wins, aim the fix at B, and say what it costs.** B may not be buildable as it stands. A Sound Mix
+   without a limiter doesn't fit in 14 bits at the same gain. Find the closest buildable rule in the model.
+   Then write the 68k to the model. Check the 68k against the model sample for sample in a WinUAE recording.
+   Tell the tester the side effects in advance, for example "about 2.5 dB quieter, nudge the amp up".
+9. **Then the hardware check,** with named builds (Before / Limiter Fix) in a new test drawer.
+
+### Bonus: which build is in the tester's phone video?
+
+With two WinUAE recordings of the same passage (build A and build B), you can tell which one a phone video
+of the real machine played. Do it without trusting levels or room noise:
+- Line the video up on both recordings by spectral envelope.
+- Compare only the spectral lines where A and B differ by more than 6 dB, by correlation, second by second.
+- Run controls through the same code: a video known to be A, and both recordings passed through a fake room
+  (a short echo impulse plus noise).
+
+A cruder loudness-based score got it wrong once, because room noise fills the gaps a clean build leaves.
+
+### Evidence (AmiMSX 5.4)
+
+- Illusion City Sound Mix limiter: the model replays the 68k exactly; the fault bit in 29 of 7,742 frames, worst -22 dB
+  for one frame. On the exaggerated / A / B clip the tester chose B ("B is better"). The clean rule (gain set
+  from each frame's own peak before it is written, ramped down to the first sample that wouldn't fit, 1.5 dB steps)
+  clips nothing on any recording, at 0.4-2.5 dB less loudness on loud pieces.
+- FM distortion fix: a phone video from the A1200 was matched to the fixed build in 15 of 15 seconds (control video: 0 of 9).
+
+**Look up.** AmiMSX dev repo branch fm54; the plan folder's `fm54/limiter/` holds lim_model.py (exact replay), clips.py
+(the listening pack), clean_model.py (candidate rules), check_68k.py (68k against the spec).
+
+## A sound test ROM and a three-source capture rig (AmiPCEngine)
+
+Judging an emulator's sound by playing games is slow and unfair: the game has to reach the same
+passage, levels differ, and the ear adapts. This rig makes the comparison mechanical. One test ROM
+plays a fixed, timed sequence of sound-chip tests by itself; the same ROM (and a few games) is
+recorded from the reference emulator on the PC, from our emulator in WinUAE, and from the real
+Amiga's audio outputs into the PC's line-in; a script lines the recordings up and reports, section
+by section, where they differ. The listening pack of section 04's method then lets the tester hear it.
+
+### 1. The test ROM
+
+Write it as a generator script that emits the guest machine code directly (no assembler for the
+guest CPU needed), together with a **timeline file** (JSON): for every section its start frame and
+for every step what should be playing (channel, frequency register and expected Hz, volume, balance,
+noise, sample playback).
+
+What made it work:
+- **A tiny script interpreter in the ROM**, stepped once a frame from the vblank interrupt: "write
+  register r = v", "wait n frames", "start sample playback", "print a name". The generator writes the
+  script; the timeline falls out of the waits for free.
+- **Runs from power-on, no input.** The same file plays in every source; no pad schedule to keep in
+  step.
+- **A marker at the start of every section**: silence (0.4 s), a short beep at a frequency used nowhere
+  else (here 2 kHz, 0.1 s, full volume, centred), a short silence, then the test. The comparison
+  finds markers as "band energy around the beep after enough silence", matches them to the timeline
+  with a fitted rate, and so lines up sources that run 0.1% fast or start a second late. The marker
+  spacing against the timeline is the timing drift.
+- **Cover what the host output stage can get wrong**, not only what the chip can do: each channel
+  alone (voice mapping), each waveform at one pitch, a pitch ladder across the host's period limits
+  (for Paula: either side of the minimum period), channel and master volume steps (the level curve),
+  channel and master balance (the stereo law), noise rates, sample playback (a looped sine, a sweep,
+  a drum loop, a drum with tones), modulation if the chip has it, and every channel at once,
+  centred and panned (voice allocation when the host has fewer voices than the guest), plus a
+  staircase where channels enter one by one.
+- **Check the ROM in the reference emulator first** with a register-state log per frame: every step's
+  channel state must match the timeline (this caught nothing here, but it is the only proof that the
+  ROM tests what the report says it tests).
+- **Sample playback from a timer interrupt** has to share the chip's channel-select register with the
+  main code: keep a shadow of the selected channel and let the interrupt restore it.
+
+### 2. Capture
+
+One shared rig, two recorders, both small and with nothing to install:
+- **Loopback** (what the PC plays: the reference emulator, WinUAE): a WASAPI recorder in C#, built
+  with the .NET Framework's own compiler. 32-bit float, the device's rate, stereo. It started as the
+  recorder for AmiPCEngine's first Bonk's Revenge comparison (3 Nov) and is the one AmiMasterGear's
+  sound A/B uses too.
+- **Line-in** (the real Amiga's Paula outputs by lead into the PC): a Python recorder on winmm
+  waveIn through ctypes, 16-bit 48 kHz. It came from AmiMasterGear's Jumping Jack'son noise work
+  (26 Nov) and is used unchanged. It lists the capture devices, picks the one with "Line" in its
+  name, drops the first half second (the input thumps as it opens), and checks every take for
+  full-scale samples (the PC's input clipped: turn the line-in level down) and flat tops (something
+  before the PC clipped: they come and go with the Amiga's or the amp's volume).
+
+Gotchas:
+- **Loopback delivers nothing while nothing plays.** Silent stretches vanish and every time after
+  them is wrong. The recorder plays silence on the same device for the whole run, so the loopback
+  clock never stops.
+- **Hold the shared emulator lock while loopback-recording**, also for the reference emulator: another
+  session's WinUAE would play straight into the capture.
+- The reference emulator's GUI may duck its volume in the background (Mesen: Audio, reduce sound in
+  background); switch that off once.
+- WinUAE: set the audio filter to the target machine's (A1200 = `sound_filter=emulated`,
+  `sound_filter_type=enhanced`; with no keys it emulates the A500's 4.5 kHz filter) and 100% stereo
+  separation (a real Amiga), else the WinUAE column measures WinUAE's defaults.
+- Keep float recordings and normalise later: Windows' volume and the line-in gain only scale them.
+- **Real hardware thumps.** When the voices stop, the DC step through the output's coupling capacitors
+  decays as a slow low-frequency thump that fills the "silence" before a marker. Measure silence
+  (and the marker's share of the energy) above 40 Hz.
+- The PC's onboard line-in (Realtek, the blue rear socket) only shows up in Windows once a lead is
+  plugged in.
+- Real hardware: run an **auto-exit build** (plays N frames, quits, writes a result file to the network
+  share). The recorder stops a second after that file appears. Never start a build that freezes the
+  OS remotely unless it exits by itself.
+
+### 3. Compare
+
+Per step, in a window inside the step (80 ms guard at each end for the host's frame of latency):
+- **Level** in dB against the same source's own reference step (section 1: channel 0, sine, full
+  volume). The capture gain drops out, so a line-in recording compares with a loopback one.
+- **Balance** (left minus right, dB) and **L/R correlation**.
+- **Pitch**: the strongest peak of a zero-padded FFT with parabolic interpolation; error in cents.
+- **Octave bands** (63 Hz to 16 kHz) against the step's total, and their mean distance from the
+  reference over the bands where the reference has energy: the timbre number.
+- **Tempo and drift**: the fitted rate and each marker's residual.
+
+Games have no markers: line them up on the reference window by window (5 s) on a note-band
+spectrogram (sixth-octave bands, 10 ms), with the tempo from the same source's test ROM run as a
+prior, and take each window as it is (no resampling, which would shift the pitch), then compare level (with the gain from the same source's test ROM run), long-term octave bands, stereo
+(median balance, its swing over 0.5 s windows, side/mid energy, correlation) and detune (log-frequency
+cross-correlation of the long-term spectra, in cents).
+
+Pick reference games for different features and say why. A passage from power-on with no input is the
+most repeatable; when a game needs input, use the emulator's built-in pad schedule (the same frame
+numbers in every source) and stop before the game play can diverge.
+
+### 4. Plugging in another emulator
+
+- Write your chip's generator from the PC Engine one: keep the interpreter, the marker scheme and the
+  timeline format; replace the register writes, the waves and the frame rate. The comparison only
+  reads the timeline (`fps`, `marker.hz`, sections with `marker_frame` and steps with `start`,
+  `frames` and whatever metadata you like; `voices[].hz` is used for the pitch column).
+- Recording: one function per source in the recorder script: reference emulator (GUI + input
+  script), your emulator in WinUAE (embedded auto-exit build through your own lock-taking runner),
+  the real machine (the same build on the share, started through the remote agent).
+- Name sources by what they are (`mesen`, `voices`, `mix`, `a1200voices`): the file name is
+  `TAG_source.wav`, and the report and pack use those names.
+
+### Evidence (AmiPCEngine, first run: reference emulator, WinUAE and the real A1200)
+
+- The test ROM (23 sections, 86 steps, 67 s) checked step by step in the reference emulator's
+  register state: all 86 as written. All 23 markers found in every recording; marker residuals 7 ms
+  (reference GUI), 19-37 ms (WinUAE real time), 1-2 ms (real A1200).
+- What one run found, each checked in the source before it was called a fault:
+  - Notes sharp by **+5 cents at 440 Hz and +11-12 cents above 880 Hz**: the Paula period was
+    computed by a multiply and a word swap, which truncates. At periods near Paula's minimum one
+    count is 0.8%. The software-mix path was exact.
+  - **A channel panned after it got a voice stayed on its old side** (right-only balance heard on the
+    left): the 6-on-4 voice picker chose a side only for new channels.
+  - Known limits measured instead of guessed: one centred channel in one speaker only (games' L/R
+    correlation 0.00-0.01 against 0.93-1.00), no LFO vibrato, the top noise rate clamped,
+    Paula's volume floor 6 dB above the PSG's lowest steps, the mix's tone filter -9 dB at 7 kHz.
+  - Volume law: channel and master steps within 0.1 dB of the reference down to -36 dB.
+- Tempo and sample-playback pitch moved together in WinUAE (0.7% slow, sample playback 1.1% flat).
+  Kept as a WinUAE observation until the real machine was measured, and the real A1200 then played
+  both right (tempo exactly the emulator's programmed frame rate, the sample loop within 1 cent):
+  a property of the real-time WinUAE rig, not a bug. Everything else WinUAE showed, the A1200
+  showed too, to a fraction of a dB. Which is why the third source matters: it decides which
+  emulator differences are yours.
+- The real machine, phono outputs straight into the PC's line-in, needed no level adjustment (noise
+  floor -80 dBFS, peaks -10 dBFS); eight auto-exit runs took ten minutes with no reset.
+- Fixing what it found, each fix behind its own switch and checked the same way (real A1200,
+  named Before/After pack): pitch within 2 cents, balance moves heard, the LFO's vibrato matching
+  the reference's pitch range within 1%, and the software mix's aliasing 7-15 dB lower once its
+  filter started in eighth steps instead of whole wave steps. **Check every fix against the games,
+  not only the test ROM.** The first staircase fix (playing notes keep their voices, +200 to their
+  score) made the staircase right and quietly cost one game 2.3 dB and its timbre match: that game's
+  music relies on an earlier rule, tuned on it, that lets a fresh note win a voice. Two takes with
+  one switch off in each found it in minutes; as a tie-break (+5) the fix keeps both.
+- Games lined up by the note-band spectrogram: window match 0.73-0.98. A spectral-flux envelope
+  alone (0.37-0.48) locked onto the wrong drum beat; resampling to fit the tempo shifted the pitch
+  and invented 60 cents of detune. Line up window by window, never resample.
+
+**Look up.** AmiPCEngine branch soundharness: `tools/soundtest_hucard.py`, `tools/soundtest_check.py`,
+`tools/sndrig/` (LoopRec.cs, rec_linein.py, sndrec.py, sndcmp.py, pack.py, mesen_rec.lua, a1200play.py),
+`docs/agent_notes/soundrig.md`. AmiMasterGear's sound worktree: `tools/rec_linein.py` (the original),
+`tools/jjab_*.py` and `tools/sndab_*.py` (a game-specific A/B against a model of its sound chip,
+with a sample-exact waveform alignment after the envelope one).
+
+## AHI inside WinUAE before the real machine (AmiPCEngine)
+
+Before an emulator streams its sound through AHI on the real A1200, the first runs go in WinUAE, where a hang costs
+nothing. That needs an AHI driver that WinUAE can actually play, and a way to check what came out.
+
+### An emulated sound card needs its own library, and a stray driver blocks every program
+
+**Problem.** WinUAE emulates a Toccata Zorro II card (`toccata=true`; the Amiga's ShowConfig lists it), and AHI's
+`toccata.audio` was installed. The first test play hung behind a requester: "Cannot open 'toccata.library' v12".
+After switching AHI to another driver the same requester came back.
+
+**Before.** AHI prefs pointed at the Toccata mode; `LIBS:` had no `toccata.library`; the Toccata and a retired card's
+driver and mode files were still in `DEVS:AHI` and `DEVS:AudioModes`.
+
+**After.**
+- `toccata.audio` needs MacroSystem's `toccata.library` **version 12**, which MacroSystem put on Aminet themselves
+  (`util/libs/toclib12.lha`). The library on the card's original install disks (2.5, 9.10) is too old for it.
+  With v12 in `LIBS:` the emulated card plays (WinUAE options `toccata=true`, `toccata_mixer=true`).
+- WinUAE also ships its own AHI driver (`uae.audio`, in WinUAE's Amiga Programs folder, `ahidriver.zip`), which
+  needs no card and no library.
+- Keep only drivers whose hardware is there. AHI's `AUDIO:` handler opens **every** driver while it lists the modes,
+  so one leftover driver raises its requester whichever mode you picked.
+
+**Why.** An AHI mode file names its driver, and asking a mode for its attributes loads the driver. A driver whose
+library or hardware is missing stops at a requester that nobody in an automated run will answer.
+
+**Evidence.** With v12 installed: no requester, both plays finished. Without it: the run sat on that requester until the harness
+gave up (150 s). With the stray Toccata files moved out, `uae.audio` played.
+
+**Look up.** AmiPCEngine `build/ahitest` (make_kit.py, run_test.py, RESULTS.md); WinUAE config `AmiPCE-rtgahi.uae`.
+
+### Check stereo through the path your emulator will use
+
+**Problem.** One test file (a tone on both sides, then one only on the first channel, then one only on the second)
+was played through AHI's `AUDIO:` handler on three drivers and recorded from the PC. Pitch and timing were right on
+all three. Stereo was wrong on all three, and wrong in a different way on each.
+
+| Driver | Mode | First channel came out | Second channel came out |
+|---|---|---|---|
+| `uae.audio` | UAE 16 bit HIFI stereo++ (panning) | right | left |
+| `paula.audio` | Paula 8 bit stereo | right | lost |
+| `toccata.audio` | Toccata 16 bit stereo | left | lost |
+
+**What we did.** Nothing was reported as a bug. Three unrelated drivers each getting it wrong in a different way
+points away from the drivers, at the common path: the handler's stereo handling, or how the raw test file suits it.
+The emulator will not use that path (it hands AHI its own stereo sound), so its own left/right check comes first,
+in WinUAE and then on the real machine.
+
+**Why.** A test that goes through a different path from the product tests that path. "The driver swaps left and
+right" would have been the easy conclusion from the first driver alone.
+
+**Evidence.** Tone pitches 440.0, 660.0 and 880.0 Hz on `uae.audio` (exact; the Toccata about 0.5% flat), 3.01 s per
+play, level steady over two plays. Recorded by WASAPI loopback at 48 kHz.
+
+**Look up.** AmiPCEngine `build/ahitest/RESULTS.md`.
+
+### A loopback recording needs a playback device that stays
+
+**Problem.** A recording run stopped with "Not implemented" from Windows audio, and the next one could not start
+("Element not found").
+
+**Why.** The PC's only playback device was the monitor's HDMI/DisplayPort sound. When the monitor went to sleep,
+Windows removed that device, and a loopback recorder has nothing to listen to.
+
+**After.** The runner now probes for a default playback device before it takes the WinUAE lock, and waits (up to
+four hours) until one is there. A speaker output that is always present avoids the wait.

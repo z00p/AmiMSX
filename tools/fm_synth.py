@@ -28,6 +28,9 @@ Usage:
       with a time column, writes are placed by emulated time
   python tools/fm_synth.py tables <out.bin>     built-in tables for the 68k
   python tools/fm_synth.py demo <out.wav>       a scale on each built-in instrument
+  python tools/fm_synth.py fmxdat Sound --rate 48000
+      (MIX48) only the rate's own rhythm rows and constants: Sound/fmx48k.dat
+      and fmx48k.i (fmx.dat and fmx.i are left as they are)
 """
 import argparse, math, struct, sys, wave
 from math import gcd
@@ -255,25 +258,62 @@ def short_noise():
     return t
 
 
-def bd_hit():
-    """[rate][rl][i]: the bass drum's table (k) for each sample of the beater.
-    Its modulator attacks (rate 13) and decays to SL (rate 15) in about 1 ms,
-    far inside a frame; the voice itself plays the table for SL."""
+def bd_egs():
+    """The beater's modulator envelope (chip samples) for each key-scale row:
+    it attacks (rate 13) and decays to SL (rate 15) in about 1 ms."""
     m, _ = decode(DRUM_PATCHES[0])
     sl = m["SL"] << 3
-    out = []
-    for rate in drum_rates():
-        rows = []
-        for rl in range(4):
-            eg = [124] + attack_curve(m["AR"], rl, 1.0)
-            eg += list(range(2, sl + 1, 2))
-            row = []
-            for i in range(BDHIT):
-                e = eg[min(len(eg) - 1, int((i + 1) * FS / rate))]
-                row.append(min(range(len(MOD_LEVELS)), key=lambda k: abs(MOD_LEVELS[k] - e)))
-            rows.append(row)
-        out.append(rows)
-    return out
+    return [[124] + attack_curve(m["AR"], rl, 1.0) + list(range(2, sl + 1, 2)) for rl in range(4)]
+
+
+def bd_rows(rate, n):
+    """[rl][i]: the bass drum's table (k) for each of n samples at this rate."""
+    rows = []
+    for eg in bd_egs():
+        row = []
+        for i in range(n):
+            e = eg[min(len(eg) - 1, int((i + 1) * FS / rate))]
+            row.append(min(range(len(MOD_LEVELS)), key=lambda k: abs(MOD_LEVELS[k] - e)))
+        rows.append(row)
+    return rows
+
+
+def bd_hit():
+    """[rate][rl][i]: the bass drum's table (k) for each sample of the beater,
+    far inside a frame; the voice itself plays the table for SL."""
+    return [bd_rows(rate, BDHIT) for rate in drum_rates()]
+
+
+def bdhit_len(rate):
+    """(MIX48) The beater's samples at this rate: until every row has reached
+    its last envelope entry (48 at 48 kHz; 32 at 31.25 kHz cover it too)."""
+    last = max(len(eg) for eg in bd_egs()) - 1
+    n = 1
+    while int(n * FS / rate) < last:
+        n += 1
+    return n
+
+
+# (MIX48) A mix rate chosen at run time (the AHI path, 48 kHz for now): the
+# phase step factor and the vibrato's with 8 more fraction bits, K8 = K x 256
+# (K x rate = FS x 256, about 12.73 M), divided by the rate at run time.
+KC = round(FS * 65536)                # K8 = (KC + rate / 2) // rate
+PMKC = round(16384 * FS)              # vibrato phase x 2^24 a sample, x rate
+MIX48_RATE = 48000
+
+
+def k8(rate):
+    return (KC + rate // 2) // rate
+
+
+def pmk8(rate):
+    return (PMKC + rate // 2) // rate
+
+
+def frame_nfix(rate, lines=313):
+    """(MIX48) Nominal N, 16.16: rate x the Amiga frame (lines x 227 colour
+    clocks of 3546895 Hz), as FMXSetN."""
+    return ((rate * lines * 227) << 16) // PAULA_CLOCK
 
 
 BDHIT = 32                    # samples of it (at the fastest rate)
@@ -365,13 +405,18 @@ class Slot:
 class Synth:
     """Integer model of the 68k FMX engine, step for step."""
 
-    def __init__(s, n_frame=227, max_voices=9, hq=False):
+    def __init__(s, n_frame=227, max_voices=9, hq=False, rate=None):
         s.n = n_frame
         s.hq, s.hist = hq, [0] * 6    # (5.4) 2x interpolated mix (68040/060)
         s.max_voices = max_voices
-        s.period = MODES[n_frame]
-        s.rate = PAULA_CLOCK / s.period
-        s.K = step_k(s.period)
+        s.mix48 = rate is not None    # (MIX48) a run-time rate: no 2x mix, the
+        if s.mix48:                   # band-limit levels and vibrato on the plain step
+            s.hq, s.period, s.rate = False, None, rate
+            s.K8, s.pmk8 = k8(rate), pmk8(rate)
+        else:
+            s.period = MODES[n_frame]
+            s.rate = PAULA_CLOCK / s.period
+            s.K = step_k(s.period)
         s.agc_k, s.agc_n = 0, 0
         s.pm, s.pmph = 0, 0           # (5.4) the vibrato LFO
         t = tables_static()
@@ -381,9 +426,13 @@ class Synth:
         s.keyev = [0] * 9
         s.drev = 0                    # (5.4) drum key-on events, as 0Eh's bits
         s.bdtab, s.tomtab = drum_tables()
-        lv = 0 if s.period == 313 else 2 if hq else 1
-        s.drlev = drum_levels(drum_rates()[lv], lv == 2)
-        s.bdhit = bd_hit()[lv]
+        if s.mix48:
+            s.drlev = drum_levels(rate, False)
+            s.bdhit = bd_rows(rate, bdhit_len(rate))
+        else:
+            lv = 0 if s.period == 313 else 2 if hq else 1
+            s.drlev = drum_levels(drum_rates()[lv], lv == 2)
+            s.bdhit = bd_hit()[lv]
         s.short = short_noise()
         s.drgi = [63] * 5
         s.drph = [0, 0, 0]            # hi-hat, snare, cymbal phase
@@ -469,8 +518,12 @@ class Synth:
             s.tabs[0] = (tabs, g)
             s.pdirty = False
         over = 2 if s.hq else 1
-        s.pmph = s.pm >> 16 & 7       # (5.4) this frame's vibrato phase
-        s.pm = (s.pm + s.n * PM_K) & 0xffffffff
+        if s.mix48:                   # (MIX48: 8 more fraction bits)
+            s.pmph = s.pm >> 24 & 7
+            s.pm = (s.pm + s.n * s.pmk8) & 0xffffffff
+        else:
+            s.pmph = s.pm >> 16 & 7   # (5.4) this frame's vibrato phase
+            s.pm = (s.pm + s.n * PM_K) & 0xffffffff
         rhythm = s.regs[0x0e] & 0x20
         if rhythm:                    # (5.4) rhythm mode: 7-9 are the drums'
             for n in (6, 7, 8):
@@ -527,7 +580,7 @@ class Synth:
             c["tab"] = tab
             step = s.step(n, g, over)
             t0, t1 = old, tab
-            if s.hq:                      # (5.4) band-limited, then vibrato
+            if s.hq or s.mix48:           # (5.4) band-limited, then vibrato
                 lv = 0
                 while lv < LEVELS and (step >> lv) > LEVEL_STEP:
                     lv += 1
@@ -544,6 +597,8 @@ class Synth:
     def step(s, n, g, over):
         fn = s.regs[0x10 + n] | (s.regs[0x20 + n] & 1) << 8
         blk = s.regs[0x20 + n] >> 1 & 7
+        if s.mix48:                   # (MIX48) K8, rounded
+            return (((fn * g * s.K8) >> (11 - blk)) + 1) >> 1
         return (((fn << blk) * g * s.K) >> 4) >> (over - 1)
 
     def vibrato(s, n, g):
@@ -551,6 +606,8 @@ class Synth:
         fn = s.regs[0x10 + n] | (s.regs[0x20 + n] & 1) << 8
         blk = s.regs[0x20 + n] >> 1 & 7
         d = PM_TABLE[fn >> 6][s.pmph]
+        if s.mix48:                   # (MIX48) the plain step's
+            return s.step(n, g, 1) + (d * (1 << blk) * g * s.K8 >> 13)
         return (s.step(n, g, 1) + (d * (1 << blk) * g * s.K >> 5)) >> 1
 
     def quarters(s, g0, g1):
@@ -611,7 +668,7 @@ class Synth:
         bf = (s.regs[0x26] >> 1 & 7) << 1 | s.regs[0x26] & 1
         row, vt = s.bdhit[(bf >> 2) & 3], s.voltab2[g]
         frac = idx = 0
-        for i in range(BDHIT):
+        for i in range(len(row)):
             frac += step & 0xffff
             idx = (idx + (step >> 16) + (frac >> 16)) & 255
             frac &= 0xffff
@@ -778,6 +835,34 @@ def demo(out, n_frame=313):
     print(f"{out}: {len(out_s) / syn.rate:.1f} s, instruments 1-15 in order")
 
 
+def fmxdat_rate(folder, rate):
+    """(MIX48) Sound/fmx<k>k.dat and .i: the rhythm rows for one run-time rate
+    (noise drum levels, the beater's rows) and the step constants. Included
+    only by MIX48 builds; fmx.dat and fmx.i are not touched."""
+    import os
+    os.makedirs(folder, exist_ok=True)
+    n = bdhit_len(rate)
+    name = f"fmx{rate // 1000}k"
+    parts = [("DRLEV", b"".join(struct.pack(">8h", *d) for d in drum_levels(rate, False))),
+             ("BDHIT", bytes(v for row in bd_rows(rate, n) for v in row))]
+    data, inc = bytearray(), []
+    for nm, b in parts:
+        inc.append(f"FMX48_{nm}=\t{len(data)}\t\t; {len(b)} bytes")
+        data += b
+        if len(data) & 1:
+            data += b"\0"
+    inc.append(f"FMX48_SIZE=\t{len(data)}")
+    inc.append(f"FMX48_RATE=\t{rate}\t\t; the rate these rows are for (Hz)")
+    inc.append(f"FMX_BDHITN=\t{n}\t\t; beater samples (a row's length)")
+    inc.append(f"FMX_KC=\t{KC}\t; K8 = (KC + rate/2) / rate: K x 256")
+    inc.append(f"FMX_PMKC=\t{PMKC}\t; vibrato phase x 2^24 a sample = (PMKC + rate/2) / rate")
+    open(os.path.join(folder, name + ".dat"), "wb").write(data)
+    with open(os.path.join(folder, name + ".i"), "w", newline="\r\n") as fh:
+        fh.write(f"; Generated by tools/fm_synth.py fmxdat --rate {rate}: offsets into {name}.dat"
+                 " (MIX48 builds). Do not edit.\n" + "\n".join(inc) + "\n")
+    print(f"{folder}/{name}.dat: {len(data)} bytes; {folder}/{name}.i (K8 {k8(rate)}, beater {n})")
+
+
 def fmxdat(folder):
     """Sound/fmx.dat (the 68k's tables) and Sound/fmx.i (its offsets)."""
     import os
@@ -850,11 +935,14 @@ def main():
     ap.add_argument("--fps", type=int, default=50)
     ap.add_argument("--frames", type=int)
     ap.add_argument("--voices", type=int, default=9, help="voices mixed (4: 'PSG+FM lite')")
+    ap.add_argument("--rate", type=int, help="(MIX48) fmxdat: only that rate's rows (fmx48k.*)")
     a = ap.parse_args()
     if a.cmd == "render":
         render(a.args[0], a.args[1], a.n, a.fps, a.frames, a.voices)
     elif a.cmd == "demo":
         demo(a.args[0], a.n)
+    elif a.rate:
+        fmxdat_rate(a.args[0] if a.args else "Sound", a.rate)
     else:
         fmxdat(a.args[0] if a.args else "Sound")
 

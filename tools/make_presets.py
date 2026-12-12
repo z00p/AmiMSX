@@ -42,6 +42,11 @@ DBUF = -4           # byte (from the end): smooth display (SCREEN 4 double-buffe
 FILTER = -5         # byte (from the end): audio filter (Amiga low-pass, the power LED bit),
                     # FFh = on while a game runs: less hiss from the 8-bit FM/PSG output.
 BLOCK40 = 6         # bytes after the credits string (PrefMask .. PrefCD32M)
+# (6.0) After that block the settings file goes on (982 bytes in all): 966-971 unused here,
+# 972 PrefRtgMode (0 = automatic), 976 PrefAhi (0 Paula, 1 AHI), 977 pad, 978-981
+# PrefAhiMode (0 = AHI Prefs' default). Every preset gets them, zero but PrefAhi.
+TAIL = 16
+AHI = 976           # byte (absolute, in the tail): Emulation > Sound Output, 1 = AHI
 
 PRESETS = [   # file name, badge text, badge colour, {offset: (format, value)}
     ("AGA 030",        "030",  (40, 150, 60),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 0), FREQ: ("B", 1), MASK: ("B", 0), NOAUTO: ("B", 0)}),
@@ -49,16 +54,20 @@ PRESETS = [   # file name, badge text, badge colour, {offset: (format, value)}
     ("RTG",            "RTG",  (30, 100, 200),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0)}),
     ("Turbo R AGA",    "AGA", (200, 40, 60),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0), MACHINE: ("B", 3), RAM: ("B", 2)}),
     ("Turbo R RTG",    "RTG",  (30, 100, 200),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0), MACHINE: ("B", 3), RAM: ("B", 2)}),
+    # (6.0) The RTG presets with Sound Output AHI (68040/68060 and RTG; Paula otherwise).
+    ("RTG AHI",        "RTG",  (30, 100, 200),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0), AHI: ("B", 1)}),
+    ("Turbo R RTG AHI", "RTG", (30, 100, 200),  {SPRITES: (">H", 1), COLLIDE: ("B", 0), SOUND: ("B", 3), FREQ: ("B", 0), FILTER: ("B", 0xFF), DBUF: ("B", 0xFF), JAPAN: ("B", 0xFF), MASK: ("B", 0), NOAUTO: ("B", 0), MACHINE: ("B", 3), RAM: ("B", 2), AHI: ("B", 1)}),
 ]
 # (4.5) Extra ToolTypes: the RTG preset is the PiStorm one on an RTG screen (ToolType RTG,
 # WBToolTypes; the picture through Picasso96, the menu too). (5.1) The Turbo R presets are
 # AGA and RTG with the turbo R machine (AmiMSX Turbo R starts as the turbo R anyway).
-TOOLTYPES = {"RTG": ["RTG", "SCANLINES=50"], "Turbo R RTG": ["RTG", "SCANLINES=50"]}
+TOOLTYPES = {"RTG": ["RTG", "SCANLINES=50"], "Turbo R RTG": ["RTG", "SCANLINES=50"],
+             "RTG AHI": ["RTG", "SCANLINES=50"], "Turbo R RTG AHI": ["RTG", "SCANLINES=50"]}
 # (5.1) Two programs: AmiMSX is the normal build (no turbo R) for every CPU and the three
 # presets; "AmiMSX Turbo R" is the TURBOR build, a few percent slower on every CPU (1-5%
 # measured on a 68030/50: its turbo R checks are in the Z80 core's path), started by the
 # Turbo R AGA and Turbo R RTG presets. Used when --tool is left at its default.
-TOOLS = {"Turbo R AGA": "AmiMSX Turbo R", "Turbo R RTG": "AmiMSX Turbo R"}
+TOOLS = {"Turbo R AGA": "AmiMSX Turbo R", "Turbo R RTG": "AmiMSX Turbo R", "Turbo R RTG AHI": "AmiMSX Turbo R"}
 
 # (5.1) Preset icons are wide MSX cartridges (CW x CH); W x H stays the drawer icon's size.
 CW, CH = 62, 40
@@ -183,8 +192,13 @@ def main():
         if a.only and name != a.only:
             continue
         p = bytearray(base)
+        for off, (fmt, v) in fields.items():     # (the block's own fields: offsets from its end
+            if off < len(base):                  # count back from 966)
+                struct.pack_into(fmt, p, off, v)
+        p += bytes(TAIL)                         # (6.0) to 982 bytes
         for off, (fmt, v) in fields.items():
-            struct.pack_into(fmt, p, off, v)
+            if off >= len(base):
+                struct.pack_into(fmt, p, off, v)
         open(os.path.join(out, name), "wb").write(p)
         im = draw(badge, colour, name.startswith("Turbo R"))
         open(os.path.join(out, name + ".info"), "wb").write(

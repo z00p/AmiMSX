@@ -10,6 +10,20 @@ P8INV:	MACRO
 	ENDC
 	ENDM
 
+	IFND	NO_AHI			; (6.0) AHI in the release programs: Emulation >
+	IFND	AHI			; Sound Output Paula (the default) or AHI, at run
+	IFND	MIX48			; time (AmiMSX_Ahi_v5.asm). -DNO_AHI: without it,
+	IFND	HANGCHK			; as before. Not in the MIX48 check builds, nor
+	IFND	PERFTICKS		; with the debug escapes AHI can't go with (they
+	IFND	EXCCHK			; take the CPU from an interrupt).
+AHI=1
+	ENDC
+	ENDC
+	ENDC
+	ENDC
+	ENDC
+	ENDC
+
 
 ;	 -----------------------------------------------
 ;	/  AmiMSX Emulator v3.1  (For AMIGA Computers)  \
@@ -28,6 +42,41 @@ Key_ON=1		; 1=Off.
 
 FM_Pak_ROM=1
 FFFF_ON=1
+
+	IFND	NO_SCCMIX		; (6.0) On by default: the SCC's five voices
+	IFND	SCCMIX			; in the Sound mix (SCCMIX) and the MSX2 at
+SCCMIX=1				; 60 Hz with Use Japanese ID (R9FIX).
+	ENDC				; -DNO_SCCMIX, -DNO_R9FIX: as 5.9.
+	ENDC
+	IFND	NO_R9FIX
+	IFND	R9FIX
+R9FIX=1
+	ENDC
+	ENDC
+
+	IFD	AHI			; (AHI step 2) The RTG AHI check program: the Sound
+	IFND	MIX48			; mix (FMX, PSX) at 48 kHz to AHI, through the
+MIX48=1				; T-yield (AmiMSX_Ahi_v5.asm); Paula as before
+	ENDC				; when AHI isn't used (AGA, Classic, SCC, no
+	IFD	HANGCHK			; device). Not with the debug escapes that
+	FAIL	AHI with HANGCHK	; take the CPU from an interrupt (the play's
+	ENDC				; Forbid and the yield's stack stay behind).
+	IFD	PERFTICKS
+	FAIL	AHI with PERFTICKS
+	ENDC
+	IFD	EXCCHK
+	FAIL	AHI with EXCCHK
+	ENDC
+	ENDC
+	IFND	MIX48			; MXPA: Paula's rate code assembled. Every
+MXPA=1				; build but MIX48's; AHI has both, chosen by
+	ELSE				; FMX48On at run time.
+	IFD	AHI
+MXPA=1
+	ELSE
+MXPA=0
+	ENDC
+	ENDC
 
 	IFD	TURBOR			; (turbo R) The line counter in 7.16 MHz
 	IFND	R8GEN			; ticks: an R800 cycle each, a Z80 cycle
@@ -756,9 +805,9 @@ CodeLo:
 VAMOS:
 	JMP	ANEM
 	IFD	TURBOR			; (5.1) the turbo R build ships as "AmiMSX Turbo R"
-	DC.B	"$VER:AmiMSX Turbo R Emulator v5.9 ("
+	DC.B	"$VER:AmiMSX Turbo R Emulator v6.0 ("
 	ELSE
-	DC.B	"$VER:AmiMSX Emulator v5.9 ("
+	DC.B	"$VER:AmiMSX Emulator v6.0 ("
 	ENDC
 	INCLUDE	"buildid.i"		; (4.0) build date and commit (build.sh)
 	DC.B	")",0,0
@@ -1659,6 +1708,39 @@ NoROMPatSub:
 	BEQ.S	SiJapanID
 	MOVE.W	#$9116,(A0)	; MSX2
 SiJapanId:
+	IFD	R9FIX
+; (6.0, R9FIX; -DNO_R9FIX: off) R#9's NT bit (50/60 Hz) is set by the firmware, not from
+; 002Bh. This MSX2 set is European: the main BIOS's boot writes R#9 = 02h (PAL,
+; 7BD6h), the SUB-ROM's logo table has R#9 = 02h (2B55h) and its INIT table (29F6h,
+; copied to RG0SAV-RG23SAV) RG9SAV = 02h. MSX2 only: the MSX2+ set is Japanese
+; (INIT table R#9 = 00h) and is left as it is. Japanese ID: NTSC, as a Japanese
+; MSX2; else PAL (the bytes as they are), as a European one. Each byte only
+; where the code around it is the expected one.
+	CMP.B	#"C",DirBaseROM+13	; C-BIOS data file: not these SUB-ROMs.
+	BEQ	R9FixX
+	MOVEQ	#0,D0
+	TST.B	DirPrefs+$7A
+	BNE.S	R9FixJ
+	MOVEQ	#2,D0
+R9FixJ:	CMP.B	#1,DirPrefs+$10		; MSX2 only.
+	BNE.S	R9FixX
+	CMP.L	#$D3993E89,ROM21+$3BD8	; main BIOS: LD A,02h / OUT (99h),A /
+	BNE.S	R9FixL			; LD A,89h / OUT (99h),A
+	CMP.W	#$3E02,ROM21+$3BD6
+	BEQ.S	R9FixM
+	CMP.W	#$3E00,ROM21+$3BD6
+	BNE.S	R9FixL
+R9FixM:	MOVE.B	D0,ROM21+$3BD7
+R9FixL:	CMP.L	#$C9000801,ROM22+$2B4E	; SUB-ROM logo: RET, then the pairs
+	BNE.S	R9FixT			; (0,08h)(1,20h)(8,2Ah)(9,..)
+	CMP.L	#$20082A09,ROM22+$2B52
+	BNE.S	R9FixT
+	MOVE.B	D0,ROM22+$2B56
+R9FixT:	CMP.L	#$21F62911,ROM22+$336	; SUB-ROM INIT: LD HL,29F6h / LD DE,F3DFh
+	BNE.S	R9FixX
+	MOVE.B	D0,ROM22+$29F6+9
+R9FixX:
+	ENDC
 ; -------------------------------------------
 
 
@@ -1724,6 +1806,17 @@ NoEsFMPak:
 	IFNE	FM_Pak_ROM
 	SF	FlashOn			; (4.0) flash cartridges: writes off.
 	SF	FlState
+	IFD	SCCMIX
+	TST.B	SFXCHIP			; (SCCMIX) SCC, SCC+: the FMX engine too;
+	BEQ.S	SccMxI0			; with the Sound mix on (Mono, Stereo) it
+	CMP.B	#3,SFXCHIP		; plays the SCC and the PSG in software
+	BCC.S	SccMxI0			; (SccMixFrame), and the PSG's writes are
+	JSR	FMXInit			; logged as with FM.
+	TST.B	FMXMixOn
+	BEQ.S	SccMxI0
+	MOVE.L	#OUTA1,OUTS+($A1*4)
+SccMxI0:
+	ENDC
 	TST.B	FMXOn			; (4.0) Sound chip FM: the FMX engine reset.
 	BNE.S	SiEsFMX
 	TST.B	FMXPsg			; (5.4) or Sound PSG through the mix.
@@ -1745,6 +1838,10 @@ NoEsFMX:
 	BEQ.S	VD9CON0B
 	MOVE.W	#$20,D1
 VD9CON0B:MOVE.W	D1,$DFF1DC
+	IFD	W60LOG
+	ST	W60Bc			; (debug) BEAMCON0 written, for the frame-end log
+	MOVE.B	D1,W60BcV
+	ENDC
 	MOVE.W	D1,FMXBeam		; (4.0) (DATOSINIT resyncs FMX)
 VD9CON1B:
 ; ---------------------------------------<=
@@ -2001,6 +2098,9 @@ NODRIVES:
 ; ---------------------------------------=> Clear Caches.
 	MOVE.L	$4.W,A6
 	JSR	-$27C(A6)	; ClearCacheU
+	IFD	STKPROBE
+	JSR	StkPrbGo		; (debug) the task's stack bounds
+	ENDC
 ; ---------------------------------------<=
 
 ; ---------------------------------------=> Prepara Amiga Hardware para MSX2.
@@ -2020,6 +2120,14 @@ EXCON:
 	IFEQ	TOTAL
 
 	JSR	CONGELA
+	IFD	AHI			; (AHI) The mode, OS alive (FMX at 48 kHz if it
+	JSR	AhiRunOpen		; opens), then the play's Forbid: this SP is
+	TST.B	AhiOn			; PILA, the yield's stack (MSX keeps it).
+	BEQ.S	ExcAhi0
+	JSR	StYieldInit
+	ST	AhiFbd
+ExcAhi0:
+	ENDC
 
 	LEA	$BFE001,A6
 	BFEXTU	(A6){6:1},D7		; Filtro.
@@ -2028,9 +2136,17 @@ EXCON:
 	LEA	$DFF000,A6
 	MOVE.W	#$7FFF,D7
 	MOVE.W	$1C(A6),INTENA
+	IFD	AHI
+	MOVE.W	AhiIEClr,$9A(A6)	; (AHI: $1FFF, INTEN and EXTER kept)
+	ELSE
 	MOVE.W	D7,$9A(A6)
+	ENDC
 	MOVE.W	$1E(A6),INTREQ
+	IFD	AHI
+	MOVE.W	AhiIRClr,$9C(A6)	; (AHI: EXTER and SOFTINT kept)
+	ELSE
 	MOVE.W	D7,$9C(A6)
+	ENDC
 	MOVE.W	$02(A6),DMACON
 	MOVE.W	#$8400,$96(A6)
 ESPBLI:	BTST	#$06,$02(A6)
@@ -2054,7 +2170,11 @@ ESPBLI:	BTST	#$06,$02(A6)
 	MOVE.L	#MASTERCOPPER,$080(A6)
 	MOVE.W	#0,$088(A6)
 
+	IFD	AHI
+	MOVE.W	AhiIEOff,$09A(A6)	; (AHI: 0, INTEN stays)
+	ELSE
 	MOVE.W	#$4000,$09A(A6)
+	ENDC
 	MOVE.W	#$0028,$09C(A6)
 ESPERA:
 	BTST	#$05,$01F(A6)
@@ -2156,7 +2276,8 @@ RFrame:		DC.B	0		; MSX frames, low byte (LD A,R).
 S0LastV:	DC.B	0		; Idle poll (S0Nada): last S#0 value,
 S0IdleN:	DC.B	0		; repeats,
 		EVEN
-S0LastA5:	DC.L	0		; and where it was read.
+S0LastA5:	DC.L	0		; and where it was read,
+S0LastLn:	DC.W	0		; and the line of the last S#0 read.
 		EVEN
 S5Next:		DC.W	0
 S5D2:		DC.L	0
@@ -2640,6 +2761,9 @@ SALIR:
 	ENDC
 	MOVEM.L	D0-D7/A0-A7,DEBUG
 	MOVE.L	PILA,SP
+	IFD	AHI
+	JSR	AhiLeave		; (AHI) SaStop, StFreeze
+	ENDC
 	IFEQ	TOTAL
 
 	MOVE.B	FILTRO,D7
@@ -2679,6 +2803,9 @@ ESPERA2:
 
 	LEA	KeyBase-$738(PC),A0
 	JSR	DESCONGELA
+	IFD	AHI
+	JSR	AhiRunClose		; (AHI) SaClose with the OS alive, Permit
+	ENDC
 
 
 	CMP.B	#2,DIRPREFS+$65			; �Disk ROM?
@@ -2899,10 +3026,61 @@ Contador2=-$138
 
 Modo060=$6EF
 
+	IFD	STKPROBE
+	IFND	PERF
+	FAIL	STKPROBE needs -DPERF=1 (the record goes to perf.bin)
+	ENDC
+; (debug, AHI step 1) Stack probe: at play start, with the OS alive,
+; FindTask(0)'s stack bounds; at MSX: the PILA this play uses. PerfDump
+; writes StkRec last in perf.bin: "STKP", PILA, tc_SPLower, tc_SPUpper,
+; the task, pr_CLI (0: a Workbench start), SP at the probe, play starts.
+; The T-yield gate: tc_SPLower + 1024 <= PILA <= tc_SPUpper.
+; The probe also writes StkRec (PILA still 0; SP at the probe is the PILA:
+; MSX: is reached at the same depth) to AmiMSX:stkprobe.bin at once, for
+; starts that never get back to the menu (a Workbench start in the rig).
+	CNOP	0,4
+StkPrbGo:
+	MOVEM.L	D0-D3/A0-A1/A6,-(SP)
+	MOVE.L	$4.W,A6
+	SUB.L	A1,A1
+	JSR	-294(A6)		; FindTask(0)
+	MOVE.L	D0,A0
+	LEA	StkRec,A1
+	MOVE.L	#"STKP",(A1)
+	MOVE.L	$3A(A0),8(A1)		; tc_SPLower
+	MOVE.L	$3E(A0),12(A1)		; tc_SPUpper
+	MOVE.L	A0,16(A1)
+	MOVE.L	$AC(A0),20(A1)		; pr_CLI
+	LEA	32(SP),A0		; (the caller's SP)
+	MOVE.L	A0,24(A1)
+	MOVE.L	_DOSBASE,A6
+	MOVE.L	#StkName,D1
+	MOVE.L	#$3EE,D2		; MODE_NEWFILE
+	JSR	-30(A6)			; Open
+	MOVE.L	D0,D1
+	BEQ.S	StkPrbNf
+	MOVE.L	D0,-(SP)
+	MOVE.L	#StkRec,D2
+	MOVEQ	#32,D3
+	JSR	-48(A6)			; Write
+	MOVE.L	(SP)+,D1
+	JSR	-36(A6)			; Close
+StkPrbNf:
+	MOVEM.L	(SP)+,D0-D3/A0-A1/A6
+	RTS
+StkRec:		DS.L	8
+StkName:	DC.B	"AmiMSX:stkprobe.bin",0
+	EVEN
+	ENDC
+
 ; ---------------------------------------=> Actualiza Datos MSX2.
 	CNOP	0,8
 MSX:
 	MOVE.L	SP,PILA
+	IFD	STKPROBE
+	MOVE.L	SP,StkRec+4		; (debug) this play's PILA
+	ADDQ.L	#1,StkRec+28
+	ENDC
 ; ------------------------------
 	JSR	PRINT
 	JSR	CREATAB7E
@@ -3726,6 +3904,9 @@ BUCSLS:
 
 
 ; ---------------------------------------=> Power ON  Zilog Z-80A Processor.
+	IFD	AHI
+	JSR	AhiStart		; (AHI) SaStart (task stack: A7 is still one)
+	ENDC
 Z80A:
 	LEA	DEBUG,A0
 	MOVEM.L	(A0),D0-D7/A0-A7
@@ -3754,26 +3935,42 @@ CONTINUAR2:
 ; ----------------------------------
 
 ; ----------------------------------
+	IFD	AHI
+	MOVE.W	AhiIRClr,$DFF09C
+	ELSE
 	MOVE.W	#$7FFF,$DFF09C
+	ENDC
 	NOP
 EsperaInt0:
 	BTST	#$05,$DFF01F
 	BEQ.S	EsperaInt0
 	NOP
+	IFD	AHI
+	MOVE.W	AhiIRClr,$DFF09C
+	ELSE
 	MOVE.W	#$7FFF,$DFF09C
+	ENDC
 	NOP
 EsperaInt1:
 	BTST	#$05,$DFF01F
 	BEQ.S	EsperaInt1
 	NOP
+	IFD	AHI
+	MOVE.W	AhiIRClr,$DFF09C
+	ELSE
 	MOVE.W	#$7FFF,$DFF09C
+	ENDC
 	NOP
 EsperaInt2:
 	BTST	#$05,$DFF01F
 	BEQ.S	EsperaInt2
 	NOP
 	NOP
+	IFD	AHI
+	MOVE.W	AhiIRClr,$DFF09C
+	ELSE
 	MOVE.W	#$7FFF,$DFF09C
+	ENDC
 	NOP
 	NOP
 ; ----------------------------------
@@ -3806,7 +4003,11 @@ TRETARDOB0:
 	NOP
 ; ----------------------------------
 
+	IFD	AHI
+	MOVE.W	AhiIEPlay,$DFF09A	; (AHI: $E034, StThaw's mask for $C030)
+	ELSE
 	MOVE.W	#$C030,$DFF09A
+	ENDC
 
 	MOVE.B	(A5)+,D2
 	JMP	MiraInter
@@ -3938,6 +4139,12 @@ ESSCC1:
 	MOVE.W	#0,$D8(A6)
 
 	MOVE.W	#$800F,$DFF096
+	IFD	SCCMIX
+	TST.B	FMXMixOn		; (SCCMIX) SCC with the Sound mix: FMXFrame
+	BEQ.S	DatIniSc		; restarts the four channels next frame.
+	SF	FMXSync
+DatIniSc:
+	ENDC
 
 	MOVE.L	(SP)+,A6
 	RTS
@@ -13302,6 +13509,24 @@ VDP0:
 HORINTACT:
 ;;	MOVE.W	D1,([Dir_Scan])
 	MOVE.W	D1,Int_H4+2
+; IE1 off -> on: an FH raised while IE1 was off (InterHor, PetInt38 = 2,
+; cleared at the next line) is not a line interrupt request. The V9938
+; requests one only for a match with IE1 on (openMSX: irqHorizontal is set
+; at the HSCAN only with IE1 on, and turning IE1 on schedules the next
+; match). S#1 FH with IE1 on reads that request, so it goes too. Zanac EX
+; Enhanced: its VBlank handler turns IE1 on at line ~215 for the HUD split;
+; when the playfield's match (R#19 - R#23) fell on the line of that write,
+; AmiMSX took a line interrupt there, ran the playfield split in the VBlank
+; and turned IE1 off: the next frame had no HUD (page 0 from the top).
+	BTST	#4,D2
+	BEQ.S	V0IE1x
+	BTST	#4,DVDP0(A3)
+	BNE.S	V0IE1x
+	TST.B	PetInt38(A3)
+	BEQ.S	V0IE1x
+	SF	PetInt38(A3)
+	BCLR	#0,DVDPS1(A3)
+V0IE1x:
 ; ---
 	MOVE.B	D2,DVDP0(A3)
 	MOVE.W	D2,D1
@@ -13596,6 +13821,12 @@ VDP8Fast:
 
 ; <=---------------------------------------------------------=>
 VDP9:
+	IFD	R9LOG			; (debug) each R#9 write: PC, slot, RG9SAV (W60 file)
+	MOVE.L	A0,R9A0
+	LEA	VDP9Go(PC),A0
+	JMP	R9Sub
+VDP9Go:
+	ENDC
 	MOVE.B	D2,DVDP9(A3)
 ; ---
 	BTST	#3,D2
@@ -13627,6 +13858,10 @@ VD9Con3:
 	BEQ.S	VD9CON0
 	MOVE.W	#$20,D1
 VD9CON0:MOVE.W	D1,$DFF1DC
+	IFD	W60LOG
+	ST	W60Bc			; (debug) BEAMCON0 written, for the frame-end log
+	MOVE.B	D1,W60BcV
+	ENDC
 	CMP.W	FMXBeam,D1		; (4.0) 50/60 Hz changed: FMX measures
 	BEQ.S	VD9CON1			; the frame again (FMXSetN).
 	MOVE.W	D1,FMXBeam
@@ -16401,6 +16636,18 @@ S0Nada:	MOVE.W	D2,S5Next
 ; answer can only change at a line boundary (5S, VBlank, line interrupt),
 ; so end the line now instead of emulating the rest of the busy loop
 ; (Uridium waits ~60 lines a frame for its 5S split this way).
+; Only a loop: the last S#0 read was in this line or the one before. A
+; read once a frame is not a poll, though it may be the same IN with the
+; same answer: Zanac EX's VBlank handler (4BF5h, 80h each frame on the
+; title) lost the rest of its line, read S#1 a line late (VBlank + 2.3
+; lines, openMSX 1.34) and saw FH there (page 1 shown, sprites off).
+	MOVE.W	CmdFrN,D2		; This read's line: the frame's low byte
+	LSL.W	#8,D2			; and CurLine (0-255),
+	MOVE.B	CurLine+1(A3),D2
+	SUB.W	S0LastLn,D2		; lines since the last read
+	ADD.W	D2,S0LastLn		; (S0LastLn: this one now).
+	CMP.W	#1,D2
+	BHI.S	S0Idle0			; More than a line ago: no loop.
 	CMP.L	S0LastA5,A5
 	BNE.S	S0Idle0
 	CMP.B	S0LastV,D1
@@ -16925,9 +17172,56 @@ IVDP0Spr:
 
 ; -------------------------------------------------
 
+; FHWINB: S#1 FH with IE1 off is up from the match (the right border of the
+; line, where AmiMSX starts its line and raises FH, InterHor) to the start
+; of the next left border: 288 VDP clocks, 316 in the text modes (openMSX
+; VDP::readStatusReg; measured on the Zanac EX title: FH from VBlank + 1.79
+; to + 2.0 lines for a match on line 213). It was up the whole line. \1 a
+; line in counter units, \2 \3 the window (graphic, text modes). Clears
+; DVDPS1 bit 0 past the window. Trashes D1 (its high word too).
+FHWINB:	MACRO
+	MOVE.W	(A3),D1			; The line's cycles left (an EI's forced
+	TST.B	EIForce			; line end, MiraInterEI: the cycles
+	BEQ.S	\@f			; it put aside count).
+	ADD.W	EISave,D1
+\@f:	CMP.W	#\1,D1
+	BLE.S	\@l
+	SUB.W	#(VPeriodNTSC-256)*\1,D1 ; The frame's last stretch (CurLine
+	BTST	#1,DVDP9(A3)		; 255: lines 255 to the end in one go,
+	BEQ.S	\@l			; MiraInter255): FH's line is its first.
+	SUB.W	#(VPeriodPAL-VPeriodNTSC)*\1,D1
+\@l:	BTST	#4,ScrModo(A3)		; M1: TEXT1, TEXT2.
+	BNE.S	\@t
+	CMP.W	#\1-\2,D1
+	BRA.S	\@c
+\@t:	CMP.W	#\1-\3,D1
+\@c:	BGT.S	\@x
+	BCLR	#0,DVDPS1(A3)		; Past the window: FH down.
+\@x:
+	ENDM
+; FHWIN: FHWINB for the build (turbo R: 7.16 MHz ticks, 456 a line in Z80
+; mode, 397 in R800 mode: 288 and 316 VDP clocks = 84 and 92).
+FHWIN:	MACRO
+	IFD	R8SITE
+	TST.B	R800Mode
+	BNE.W	\@R
+	FHWINB	HPeriod,48*ZCYC,53*ZCYC
+	BRA.W	\@E
+\@R:	FHWINB	397,84,92
+\@E:
+	ELSEIF
+	FHWINB	HPeriod,48,53
+	ENDC
+	ENDM
+
 IVDP1:
 	SF	PetInt38(A3)
-
+	BTST	#0,DVDPS1(A3)		; FH up with IE1 off: only in its window
+	BEQ	IVDP1g			; (FHWIN).
+	BTST	#4,DVDP0(A3)
+	BNE	IVDP1g
+	FHWIN
+IVDP1g:	MOVEQ	#0,D1
 	MOVE.B	DVDPS1(A3),D1
 	BCLR	#0,DVDPS1(A3)		; Interrupci�n Horizontal.
 ;	BCHG	#7,DVDPS1(A3)		; Lightpen.
@@ -20507,7 +20801,8 @@ DREGOUT9A=(OUTS+($9A*4))-REGS
 	CNOP	0,4
 ; Line interrupt line reached: FH (S#1 bit 0). With IE1 on (R#0 bit 4) it
 ; stays up until S#1 is read and requests the interrupt (FastInterRun).
-; With IE1 off it only shows during the matching line, as in openMSX:
+; With IE1 off it is cleared at the next line, and S#1 reads show it only
+; for the first 288 VDP clocks (316 text) of the line (FHWIN), as openMSX:
 ; Jailbreak polls FH with IE1 off right after setting R#19, while Zanac EX's
 ; VBlank handler must not see a match from line 208 (it would take its
 ; line-interrupt path in VBlank: page 1 shown, sprites off).
@@ -20766,7 +21061,7 @@ FastInterRun:
 					; 22-24 line DI stretch, and when it covered
 					; the HUD split's line (159) the split was
 					; lost, SCREEN 3 to the bottom that frame.
-	SUBQ.B	#1,PetInt38(A3)		; IE1 off: FH during its own line only.
+	SUBQ.B	#1,PetInt38(A3)		; IE1 off: FH cleared after its own line.
 	BNE.S	FaInRuCon
 	BCLR	#0,DVDPS1(A3)		; Quita Petici�n de Interrupci�n Horizontal.
 	TST.B	PetInt38+1(A3)
@@ -21104,7 +21399,13 @@ E1FComX:
 	IFND	NO_LATEREAD
 	BSR	LrPreW			; (4.7) will it wait for the tick?
 	ENDC
+	IFD	W60LOG
+	JSR	W60Pre			; (debug) the frame-end log
+	ENDC
 	BSR	Wait60fps
+	IFD	W60LOG
+	JSR	W60Post
+	ENDC
 	IFND	NO_LATEREAD
 	BSR	LrTickSt		; (4.7) the tick's time
 	ENDC
@@ -21194,6 +21495,9 @@ DskSwFin:
 	JSR	StDumpGo
 	ENDC
 NoKeyScr:
+	IFD	AHIREPRO
+	JSR	AhiRpFrame		; (test) AHI Repro: its Help each play
+	ENDC
 	IFD	LAGLOG			; (lag test) the input as sampled.
 	JSR	LagSample
 	ENDC
@@ -21615,6 +21919,12 @@ CopFlipV:	DC.W	0
 	CNOP	0,4
 Wait60fps:
 	LEA	Regs(PC),A3
+	IFD	AHI
+	TST.B	AhiPlay			; (AHI) the wait through StYield, the OS let in
+	BEQ.S	W60Ahi0
+	JMP	AhiW60
+W60Ahi0:
+	ENDC
 	CMP.B	#2,DirPrefs+$7E		; �Modo Turbo?
 	BEQ.S	NoWait60fps
 
@@ -24197,6 +24507,12 @@ PerfPCv:	MOVE.L	A0,PerfPCPtr
 	SF	DERSTACK
 PerfNoEsc:
 	ENDC
+	IFD	AHI
+	TST.B	AhiPlay			; (AHI) exec's soft interrupts and task
+	BEQ.S	InterAh0		; switch at the exit (DESIGN.md 2.3)
+	MOVE.W	#$8004,$DFF09C
+InterAh0:
+	ENDC
 	NOP
 	RTE
 
@@ -24241,11 +24557,20 @@ NoEntrelaz:
 	BCC.S	fps60NoDes
 	SF	fps60Dat(A3)
 fps60NoDes:
+	IFD	W60LOG
+	JSR	W60Tick			; (debug) the frame-end log
+	ENDC
 ; ------------------------------<
 
 	MOVE.L	(SP)+,A3
 
 	MOVE.W	#$0010,$DFF09C
+	IFD	AHI
+	TST.B	AhiPlay			; (AHI) as the VBlank exit
+	BEQ.S	VdpAh0
+	MOVE.W	#$8004,$DFF09C
+VdpAh0:
+	ENDC
 	NOP
 	RTE
 
@@ -24428,6 +24753,10 @@ ActKJEnd:
 	BEQ.S	EsPSG
 	CMPI.B	#3,D0
 	BEQ.S	EsFMPak
+	IFD	SCCMIX
+	TST.B	FMXMixOn		; (SCCMIX) SCC with the Sound mix: FMXFrame.
+	BNE.S	EsPsx
+	ENDC
 	JSR	TocaSCC
 	BRA	SfxFin
 EsFMPak:BSR	TocaFMPak
@@ -27438,16 +27767,27 @@ WBON:
 	MOVE.L	D0,KEY+8(A3)
 	MOVE.L	D0,KEY+12(A3)
 NOBORTEC:
+	IFD	AHI
+	JSR	AhiDiskOn		; (AHI) silence after the queued blocks
+	ENDC
 	MOVE.W	$DFF01C,INTENA2
 	OR.W	#$8000,INTENA2
 	AND.W	#$FBFF,INTENA2		; (4.0) not AUD3: the OS's level-4 vector
 					; is back; FMXFrame re-arms it after.
+	IFD	AHI
+	MOVE.W	AhiIEClr,$DFF09A	; (AHI: INTEN, EXTER kept)
+	ELSE
 	MOVE.W	#$7FFF,$DFF09A
+	ENDC
 	OR.W	#$8000,DMACON
 	MOVE.W	DMACON,D1
 	NOT.W	D1
 	MOVE.W	D1,$DFF096
+	IFD	AHI
+	MOVE.W	AhiIRClr,$DFF09C
+	ELSE
 	MOVE.W	#$7FFF,$DFF09C
+	ENDC
 	OR.W	#$8000,INTENA
 	OR.W	#$8000,INTREQ
 
@@ -27459,7 +27799,11 @@ ESPERAF:BTST	#$05,$DFF01F
 	BEQ.S	ESPERAF
 	MOVE.W	#$0084,MCSALTO0
 	MOVE.W	#$0086,MCSALTO1
+	IFD	AHI
+	MOVE.W	AhiIRClr,$DFF09C
+	ELSE
 	MOVE.W	#$7FFF,$DFF09C
+	ENDC
 	MOVE.W	DMACON,$DFF096
 	MOVE.W	INTREQ,$DFF09C
 	MOVE.W	INTENA,$DFF09A
@@ -27484,9 +27828,17 @@ WBOFF:
 	MOVE.W	#$009C,Int_CL1
 
 	MOVE.W	$DFF01C,INTENA
+	IFD	AHI
+	MOVE.W	AhiIEClr,$DFF09A	; (AHI: INTEN, EXTER kept; the callers'
+	ELSE				; INTENA2 is the thawed mask)
 	MOVE.W	#$7FFF,$DFF09A
+	ENDC
 	MOVE.W	$DFF01E,INTREQ
+	IFD	AHI
+	MOVE.W	AhiIRClr,$DFF09C
+	ELSE
 	MOVE.W	#$7FFF,$DFF09C
+	ENDC
 ;;	MOVE.W	$DFF002,DMACON
 
 	MOVE.L	#Inter,([VBRPun],$6C.W)
@@ -27500,6 +27852,9 @@ ESPERAG:BTST	#$05,$DFF01F
 ESPBLIF:BTST	#$06,$DFF002
 	BNE.S	ESPBLIF
 	JSR	DATOSINIT
+	IFD	AHI
+	JSR	AhiDiskOff		; (AHI) the underruns while the OS had it
+	ENDC
 	SF	INTWB
 	RTS
 ; ------------------------------=>
@@ -34904,6 +35259,14 @@ FMXPm:		DS.L	1		; (5.4) vibrato LFO, phase x 65536
 FMXPmPh:	DS.W	1		; this frame's phase (0-7)
 FMXLvl:		DS.W	1		; the voice's band-limit level (0: none)
 FMXLvNx:	DS.W	1		; the next cache slot to use
+	IFD	SCCMIX
+SccPhase:	DS.L	5		; (SCCMIX) SCC voices: phases,
+SccTab:		DS.W	5*32		; this frame's tables
+	IFD	MIX48
+SccKH:		DS.L	1		; (MIX48) K for the rate: >> 16,
+SccKL:		DS.L	1		; & $FFFF (SccKRate)
+	ENDC
+	ENDC
 FMXN:		DS.W	1		; samples a frame (227 or 313)
 FMXPer:		DS.W	1		; Paula period (313 or 227)
 FMXQsz:		DS.W	4		; samples in each quarter frame
@@ -34919,6 +35282,16 @@ FMXAgcN:	DS.W	1		; frames counted towards a step up
 FMXQ:		DS.W	1
 FMXMaxV:	DS.W	1		; voices mixed: 9, or 4 (lite)
 FMXSel:		DS.W	1		; this frame's voices (bit per channel)
+	IFD	MIX48
+FMXRate:	DS.L	1		; (MIX48) the mix's rate (Hz)
+FMXNfix:	DS.L	1		; nominal N, 16.16
+FMXNacc:	DS.L	1		; its fraction carried
+FMXPmK:		DS.L	1		; vibrato phase x 2^24 a sample
+PsxTN:		DS.L	1		; the Nfix and lines PsxT was made for
+PsxTV:		DS.W	1
+PsxHpSh:	DS.W	1		; the high-pass shift for the rate
+FMXJit:		DS.W	1		; (MIX48JIT) the N offset's turn
+	ENDC
 FMXSelG:	DS.W	9		; (FMXSelect)
 FMXInst:	DS.W	1
 FMXFn:		DS.W	1
@@ -34978,6 +35351,10 @@ FMXDrT:		DC.B	6,0,$10,$36	; (5.4) drums: channel, slot (1 = modulator,
 		DC.B	8,1,$04,$38
 		DC.B	8,0,$02,$38
 	EVEN
+	IFD	MIX48
+	CNOP	0,4
+FMX48Dat:	INCBIN	"Sound/fmx48k.dat"	; (MIX48) the rate's rhythm rows
+	ENDC
 ; --------------------------------
 	SECTION	FMXB,BSS
 ; --------------------------------
@@ -34987,7 +35364,11 @@ FMXUser:	DS.B	8*256		; custom instrument tables
 FMXLvTab:	DS.B	FMX_LVN*256	; (5.4) band-limited tables (FMXLevel),
 FMXLvOwn:	DS.W	FMX_LVN		; whose each is, and
 FMXLvDir:	DS.B	FMX_LVDSZ	; where each table and level is kept.
+	IFD	MIX48
+FMXMix:		DS.W	FMXMAXN+2	; (MIX48: any N to FMXMAXN)
+	ELSE
 FMXMix:		DS.W	320
+	ENDC
 FMXMix2H:	DS.W	6		; (5.4) the 2x mix's last 6 samples, then
 FMXMix2:	DS.W	2*320		; the 2x mix (FMXPassH, FMXDown)
 FMXCh:		DS.B	9*CH_SIZE
@@ -35020,8 +35401,13 @@ PsxRmpN:	DS.W	1		; and samples to get there
 PsxVP:		DS.W	1		; MSX frame lines (313/262)
 PsgLogN:	DS.W	1		; bytes in PsgLog
 PsgLog:		DS.B	8*(PSGLOGMAX+1)	; register, value, CurLine, cycles, sample
+	IFD	MIX48
+PsxBufL:	DS.W	FMXMAXN		; (MIX48: then the output words)
+PsxBufR:	DS.W	FMXMAXN
+	ELSE
 PsxBufL:	DS.W	320
 PsxBufR:	DS.W	320
+	ENDC
 PsxNoiseTab:	DS.B	16400		; the LFSR's bits (131071 + 32)
 PsxPop:		DS.B	256		; ones in a byte
 	IFD	TURBOR
@@ -35035,6 +35421,11 @@ FMXBufLL:	DS.B	FMXBUFSZ	; (4.7) Sound mix: channel 0 (left, low),
 FMXBufHR:	DS.B	FMXBUFSZ	; 2 (right, high, Stereo),
 FMXBufLR:	DS.B	FMXBUFSZ	; 1 (right, low, Stereo)
 	IFD	FMXREC
+	IFD	MIX48
+FMXRECOSZ=4194304		; (MIX48: N and N words a frame)
+	ELSE
+FMXRECOSZ=1048576
+	ENDC
 ; --------------------------------
 	SECTION	FMXR,BSS
 ; --------------------------------
@@ -35046,13 +35437,18 @@ FMXRecIn:	DS.B	1
 FMXRecInit:	DS.B	64
 FMXRecW:	DS.B	65536
 FMXRecWEnd:
-FMXRecO:	DS.B	1048576
+FMXRecO:	DS.B	FMXRECOSZ
 FMXRecOEnd:
 	ENDC
 	IFND	PSXRECSZ
 PSXRECSZ=4194304		; (-DPSXRECSZ=n: a longer recording)
 	ENDC
 	IFD	PSXREC
+	IFD	SCCMIX
+SccRecP:	DS.L	1		; (SCCMIX check build) frames: FMXFrN.W,
+SccRec:		DS.B	1048576		; N.W, 5 phases.L, registers 00h-AFh
+SccRecEnd:
+	ENDC
 PsxRecInit:	DS.B	16		; (Sound mix check build) PSG registers,
 PsxRecEP:	DS.L	1		; pointers,
 PsxRecOP:	DS.L	1
@@ -35175,4 +35571,10 @@ R8NHT=R8NH
 	SECTION	R8C,BSS
 R8CostO:	DS.W	R8NO
 R8CostH:	DS.W	R8NH
+	ENDC
+	IFD	AHI
+	INCLUDE	"AmiMSX_Ahi_v5.asm"	; (AHI step 2) the RTG AHI program's sound
+	ENDC
+	IFD	W60LOG
+	INCLUDE	"AmiMSX_W60Log_v5.asm"	; (debug) the frame-end log
 	ENDC

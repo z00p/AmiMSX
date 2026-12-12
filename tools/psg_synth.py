@@ -55,9 +55,21 @@ PAN_MONO = [(4, 4)] * 3
 HP_SHIFT = 8                          # high-pass: y += x - x' - y >> 8 (~10 Hz)
 
 
+def hp_shift(rate):
+    """(MIX48) The high-pass shift for a run-time rate, as PsxInit: 8 at
+    15.6 kHz (a 9.7 Hz corner), one more an octave above, to the nearest
+    (halving the rate until it is under 15625 x sqrt 2): 10 at 48 kHz."""
+    s = HP_SHIFT
+    while rate > 22097:
+        rate >>= 1
+        s += 1
+    return s
+
+
 class Psg:
-    def __init__(s, n, lines=313, pan=PAN_MONO):
+    def __init__(s, n, lines=313, pan=PAN_MONO, nfix=None, hp=HP_SHIFT):
         s.n = n
+        s.nfix, s.hp = nfix, hp       # (MIX48) nominal N 16.16, high-pass shift
         s.set_t(lines, n)
         s.pan = pan
         s.r = [0] * 16
@@ -76,7 +88,10 @@ class Psg:
     def set_t(s, lines, n):
         """Tone ticks a sample (16.16) for an MSX frame of 'lines' lines and n
         samples (the nominal N: pitch stays put while N moves for sync)."""
-        s.T = (lines * 228 * 4096) // n
+        if getattr(s, "nfix", None):  # (MIX48) the 16.16 nominal N
+            s.T = ((lines * 228 * 4096) << 16) // s.nfix
+        else:
+            s.T = (lines * 228 * 4096) // n
         s.invT = (1 << 32) // s.T
         if hasattr(s, 'r'):
             s.ndn = (s.T >> 2) // (2 * max(1, s.r[6] & 31))
@@ -181,8 +196,8 @@ class Psg:
                 s._env_steps(k)
         l >>= 2
         r >>= 2
-        s.yl += ((l - s.xl) << 8) - (s.yl >> HP_SHIFT)
-        s.yr += ((r - s.xr) << 8) - (s.yr >> HP_SHIFT)
+        s.yl += ((l - s.xl) << 8) - (s.yl >> s.hp)
+        s.yr += ((r - s.xr) << 8) - (s.yr >> s.hp)
         s.xl, s.xr = l, r
         return s.yl >> 8, s.yr >> 8
 

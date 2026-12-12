@@ -683,6 +683,48 @@ Each `mark` is a known byte in the log, so a difference can be placed at once.
 
 **Why.** The schedule is the same as the reference's, in emulated frames, so anything that reads it must run in emulated time. Compare [Scripted runs must ignore the host's input](05-input.md#scripted-runs-must-ignore-the-hosts-input), which removes the other host influence. **Evidence.** With the fix, per-frame CPU traces of 2100 frames were identical between two builds of different speed.
 
+### CD music against subtitles: two timelines the game keeps in step
+
+**Problem.** A user reported that a CD game's music "wasn't synced correctly or wasn't the right track". Listening and watching can't settle that: a quarter of a second sounds like a lot when you're looking for it, and recordings from two emulators never start at the same moment.
+
+**Method.** A voiced cutscene with subtitles gives two timelines that the game itself keeps together. The voice is a CD audio track, and the text is drawn by the game's code. Log both in emulated frames, in our build and in the reference emulator, with the same scripted input, and compare the logs. Nothing is measured on the wall clock, and nothing is judged by eye.
+
+- **The music.** At every frame end, log the audio player's start and end sectors, the sector playing, the sample within that sector, and the seek delay still to run. The reference's scripting interface exposes the same fields. Each play request then lines up in both logs, along with the frame it came in and the frame the position first moved.
+- **The right music.** Log the frame's last sample as the mixer took it, and look for it in the disc image near the logged position. This catches a wrong track, a wrong start point or a pregap counted twice, as well as a timing error. Our loader keeps CD audio at 22 kHz, with each stored sample the average of a pair from the disc, so the search compares against averaged pairs.
+- **The picture.** At every frame end, take a fingerprint of video RAM that doesn't depend on which way round an emulator keeps a word's bytes: the sum over words *w* of (*w* + 1) × (low byte + high byte). Each new fingerprint in the reference is a picture change, such as a subtitle line drawn or a scene loaded. Find the same fingerprint in ours, then compare where the music was at that frame on each side.
+
+The fingerprint loop, run once a frame (reduced):
+
+	LEA	VRAM+65536,A0
+	MOVEQ	#0,D1			; running sum of bytes
+	MOVEQ	#0,D2			; sum of running sums = sum (w + 1) * bytes
+	MOVE.W	#32768-1,D3
+.vs:	MOVEQ	#0,D0
+	MOVE.B	-(A0),D0
+	ADD.L	D0,D1
+	MOVE.B	-(A0),D0
+	ADD.L	D0,D1
+	ADD.L	D1,D2
+	DBF	D3,.vs
+
+*Source: AmiPCEngine development, src/CD.asm, switch AuDump (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission).*
+
+**Evidence** (a voiced, subtitled intro of about two minutes, 8700 frames, WinUAE and the A1200 PiStorm):
+- **Play requests:** the same sectors as the reference, in the same order. The first came 4 frames earlier in ours and the second 16 frames earlier, because data loads between scenes finish a little sooner. Each track started on the frame of its request on both sides.
+- **The music against its request:** within 1-2 ms of the reference through the whole track, with no drift. Every captured sample (6668 of them) was found in the disc within 2 samples of the logged position.
+- **The picture:** 1341 of the reference's picture changes were found in ours. Ours started 6 frames ahead and gained a frame at most scene changes, ending 13 frames ahead. So by the end of the track the text came up to 9 frames (0.15 s) earlier against the voice than in the reference. It resets with each new track.
+- **The machine doesn't matter:** WinUAE and the A1200 gave the same logs, frame for frame. The emulated timeline is deterministic, and the host's speed only shows if it can't keep up, which the run's frames-to-vblanks figure reports (9000 frames in 9014 vblanks).
+
+**Why it works.** Our CD audio runs on emulated time: the play position advances with emulated cycles, and the mixer stretches each frame's samples to the Amiga's sound block. So audio can't drift from the picture by host timing. What's left to check is what the emulation itself does: which sectors, when the play starts, and how many frames the game's own work takes. Those are exactly what the logs compare.
+
+**Traps.**
+- **Set a threshold first.** The question was "seconds out?". Small offsets turn up at once (here 0.07-0.27 s in the game's timeline and up to 0.15 s for text against voice), and each is a CPU or load-timing study of its own. Write the offsets down and move on unless they reach the threshold.
+- **The reference must read the image.** The user's image had 2048-byte data sectors in a single BIN. The reference kept retrying the boot sector on it. A copy with the data tracks rewritten as 2352-byte sectors (sync, header, data, zero EDC; sector counts, so the cue's times, unchanged) booted, and the music sectors are in the same places. Run ours on the user's image and the reference on the copy.
+- **Leftover video RAM.** The first 2600 frames had no fingerprint match: our video RAM starts with other contents than the reference's, so the sums only agree once the game has overwritten everything. A fingerprint of the area the text uses would match from the start.
+- **Fingerprint cost.** The reference's script reads 64 KB a frame through the scripting interface: about 6 minutes for 7700 frames, which is fine. Ours adds a 32768-step loop a frame, so only use it in test builds.
+
+**Look up.** AmiPCEngine `tools/cddasync.py`, `mesen_cdda.lua`, `mesen_vramsig.lua`; switches `AdDump=1 AuDump=1` with `AutoExit` and `AutoPress`; notes `docs/agent_notes/cdsync.md`.
+
 ## The rig first
 
 ### A test config pointing at another checkout gives "no result" on every title
@@ -867,9 +909,104 @@ Two more checks cover versions and hosts. A state from the previous release must
 
 **Look up.** `tools/savestate/check.sh`, `mutate.py`; `tools/lag18/ss_check.sh`, `ss_compat.sh`, `uae_test.py`; notes `Docs/agent_notes/lag18.md`, "Save states".
 
+## Before calling it a bug, check what the game does (AmiMSX turbo R)
+
+After the turbo R games were checked on the A1200, six things in photos and captures looked like emulator faults. One was real (Criterion's band was 4 dots out: see chapter 02). The others were the games themselves. Each was settled the same way: run the same moment in the reference emulator and compare, before touching the emulator.
+
+| Looked like | What the game does | How it was settled |
+|---|---|---|
+| PapaZero R: the HUD starts a few lines low in some frames | Its main loop runs with interrupts off for 22 to 24 lines. That stretch drifts against the frame, and when it covers the HUD split the split runs at the EI | openMSX in real time showed late frames too: 14 of about 1,490 split frames in 60 s, up to 36 lines late |
+| PapaZero R: the HUD drawn twice | When the player is hit the game shakes the screen: R#18 = 06 at the VBlank for the view, and 0D and 03 in turn at the split for the HUD | Register log; gameplay frames pixel-identical before and after the YJK change |
+| F-Nano 2: the course card before a race is black | The course is chosen at random, and the warp sequence has black frames | openMSX shots at the same times |
+| Criterion: the planet band slides sideways | The game rotates the planet: R#26/R#27 move it one dot every 8 frames, a full turn in about 34 s | openMSX register log (the jump back every 32 dots was ours, and was fixed) |
+| MSX Legends: the mouse in port B drifts | Every 65 frames the game rescans both ports with interrupts on between write and read. Its own frame interrupt can land inside the scan and point it at the wrong port | Logs of the game's port reads; the result hangs on about 68 Z80 cycles, finer than an emulator that takes interrupts at line ends can match |
+
+### Hunt a rare frame with the reference emulator running in real time
+
+**Problem.** PapaZero R's late HUD showed in photos from the A1200 but never in openMSX screenshots, which made it look like an emulator bug.
+
+**Before.** openMSX ran unthrottled from a script (as fast as the PC allows), taking a screenshot every frame, with frame skipping set to 0.
+
+**After.** The same script with throttling on, so openMSX runs at the machine's real speed:
+
+    set throttle on
+    set maxframeskip 0
+
+*Source: our own openMSX test script (Tcl).*
+
+**Why.** Unthrottled, openMSX still skips drawing some frames, so a screenshot per frame is not a picture of every frame. An event in about one frame in a hundred can then fail to show up at all. At real speed every frame is drawn.
+
+**Evidence.** Unthrottled runs: no late frame in any capture. Real time: 14 late frames of about 1,490 in 60 s, up to 36 lines late. The A1200 rate was much the same, so the verdict was "not a bug".
+
+**Look up.** AmiMSX turbo R notes, 4 Dec 2026.
+
 ## Leave the rig as you found it
 
 *Arnold.* The WinUAE regression rewrites a batch file in the shared run folder, and a session that forgets to restore it leaves the next run testing the wrong titles. After each run, restore the file from git and check the boot script against a known checksum. The checks are two commands and take a second. Run them after every regression or smoke run, and before you hand WinUAE to another session.
+
+## A speed baseline per release, and a gate against it (AmiPCEngine)
+
+"It feels faster" and one game's frame counter do not tell you what a release changed. A fixed set of measured runs
+per release does, and it turns "is this slower?" into a table.
+
+### One set of scenes, three rigs, one CSV per release
+
+**What we do.**
+- **Scenes.** A list of game moments: the game, a start frame and a length, per scene. A busy moment is chosen on
+  purpose (the most sprites, a CD game's music playing). The same list is used for every release.
+- **Builds.** One auto-exit build per scene and rig, all made from one commit: real A1200 on RTG, real A1200 on AGA,
+  and WinUAE's cycle-exact 68030 (35 + 17 builds). A manifest records the commit and build number.
+- **Runs.** One runner per rig, under the shared WinUAE lock or over the network on the A1200, each writing a result
+  file. A parser turns the result files into one CSV row per run.
+- **Play windows.** The figures that matter are taken over the scene's play only, from its start frame on (a
+  per-frame log): work per frame, its 50th, 95th and 99th percentile, the worst frame, and late frames. Start-up
+  and loading are left out, so a slow disc load does not hide a faster frame.
+- **The gate.** A script compares a new set against the last release's CSV, row by row, and gives pass, warn or fail
+  per row, plus an HTML report.
+
+**Why.** Each release then has a reference that the next change, or the next feature, is judged against. A new
+feature that wakes the OS during play (AHI sound) is gated on "no new late frames against the last release".
+
+**Evidence (2.6 to 2.7, 52 runs, all pass).** The RTG sprite drawing was rewritten in 2.7. Work per frame on the
+A1200 (RTG), over the play window:
+
+| Scene | 2.6 | 2.7 |
+|---|---|---|
+| Blazing Lazers | 29.2% | 23.7% |
+| Art of Fighting (CD) | 35.8% | 31.8% |
+| Out Run | 25.2% | 21.8% |
+| Parodius | 18.0% | 14.8% |
+
+Every RTG scene was lower. AGA and WinUAE stayed within noise, as they should (the change was RTG only). No late
+frames on any run.
+
+### WinUAE lands on one of two speeds: set the thresholds from repeats
+
+**Problem.** The same build, run three times in WinUAE's cycle-exact 68030, gave two results about 2% apart
+(the Out Run scene's work count: 7466-7468 or 7618-7619). A 2% threshold would have failed builds at random.
+
+**After.** WinUAE thresholds are +2.5% to warn and +4% to fail, and a warning is confirmed by re-running both
+builds before anyone calls it a regression (take the lowest counts).
+
+**Evidence.** Three runs each of the old and new builds landed on the same two levels with either build.
+
+### Know what the scenes leave out
+
+**Problem.** The perf builds play from an embedded game and read a plain joystick. A real user's CD32 pad read was
+measured separately at about 5% of every A1200 frame, so every HuCard figure in the set is about 5% lower than a
+player's machine.
+
+**After.** Written next to the baseline, not hidden: a known gap, kept the same in every release so the comparison
+stays fair. Re-baselining with the pad read is a separate decision.
+
+### Flakes are re-run alone before they count
+
+Batch runs on the real machine sometimes come back with no result, or a run stops early (16 frames instead of the
+scene's length). Re-run that one scene by itself before calling it anything. In the 2.7 regression all five such
+runs passed when re-run alone.
+
+**Look up.** AmiPCEngine `tools/perfbuild.py`, `perfrun.py`, `perfparse.py`, `perfgate.py`, `tools/perf_scenes.txt`,
+`perf/baseline/v2.6.csv` and `v2.7.csv`.
 
 ## What works and what doesn't
 
@@ -888,7 +1025,8 @@ A summary of this chapter and the testing lessons in other chapters, across the 
 | Scripted runs on the real machine over the network | Real frame times, unattended, repeated for hours | "Real hardware over the network" |
 | Debug rows on the screen and a photo from the tester | Programs that take over the machine (no OS, no files) | "Debug rows on the screen" |
 | Totals in a result file, probe counters, a state dump at exit | Sweeps without a camera; finding why, not just that, something is slow | "Add the windows up", "When the rows say slow" |
-| A blind A/B for the tester, with neutral names | Feel, judder and sound, where 4 ms or a filter is near the limit of perception | Chapter 05, "Ask the tester the right question" |
+| An A/B for the tester with one question, named the way the tester prefers (neutral or descriptive names) | Feel, judder and sound, where 4 ms or a filter is near the limit of perception | Chapter 05, "Ask the tester the right question"; chapter 13 |
+| A measured baseline per release and a gate against it | Seeing what a release changed, and judging the next feature against it | "A speed baseline per release" |
 
 ### What doesn't
 

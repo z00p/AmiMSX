@@ -13,15 +13,28 @@ doesn't hold: by default each N seen is tried on the first 300 frames with
 sound and the best kept (Lilly's Saga on the 030: 226 while N ran 226-228).
 
 Usage: python tools/psx_check.py <perf.bin> [--stereo] [--nnom N] [--lines 313]
+
+--follow: a game that switches its VDP between 50 and 60 Hz in the
+recording (Space Manbow) changes the MSX frame's lines and, at the resync,
+the Amiga frame's (FMXSetN), neither of them recorded. At Paula's rate (no
+--rate) only the MSX frame's lines are tried: N stays the PAL frame's. At a frame the model
+gets wrong, the other lines (313/262) for each are tried from the state
+before it, and the one that matches is kept; the switches are listed.
+
+(MIX48) --rate 48000 [--alines 313]: a MIX48 check build; the nominal N is
+16.16 from the rate and the Amiga frame's lines (FMXSetN), the high-pass
+shift the rate's (PsxInit).
 """
-import argparse, struct
+import argparse, copy, struct
 import numpy as np
 import psg_synth as ps
 
 E_SIZE, O_SIZE = 262144, 4194304
 
 
-def parse(path, stereo):
+def parse(path, stereo, osz=None):
+    global O_SIZE
+    O_SIZE = osz or O_SIZE
     b = open(path, "rb").read()
     base = len(b) - (24 + E_SIZE + O_SIZE)
     init = list(b[base:base + 14])
@@ -77,8 +90,18 @@ def main():
     ap.add_argument("--nnom", type=int, default=0)
     ap.add_argument("--lines", type=int, default=313)
     ap.add_argument("--show", type=int, default=5)
+    ap.add_argument("--rate", type=int, help="(MIX48) the build's run-time rate")
+    ap.add_argument("--alines", type=int, default=313, help="(MIX48) the Amiga frame's lines")
+    ap.add_argument("--recsz", type=int, help="the build's PSXRECSZ (default 4194304)")
+    ap.add_argument("--follow", action="store_true", help="follow 50/60 Hz switches")
     a = ap.parse_args()
-    init, ev, frames = parse(a.perf, a.stereo)
+    init, ev, frames = parse(a.perf, a.stereo, a.recsz)
+    kw = {}
+    if a.rate:
+        nfix = ((a.rate * a.alines * 227) << 16) // 3546895
+        kw = dict(nfix=nfix, hp=ps.hp_shift(a.rate))
+        a.nnom = a.nnom or nfix >> 16
+        print(f"MIX48: {a.rate} Hz, nominal N {nfix / 65536:.4f}, high-pass shift {kw['hp']}")
     ns = [fr[0].shape[0] for fr in frames]
     byf = {}
     for f, idx, r, v, _ in ev:
@@ -86,14 +109,40 @@ def main():
     nnom = a.nnom or pick_nnom(init, byf, frames, a)
     print(f"{len(frames)} frames, {len(ev)} PSG writes, N {min(ns)}-{max(ns)} (nominal {nnom}),"
           f" registers at the start {' '.join(f'{v:02X}' for v in init)}")
-    p = ps.Psg(nnom, lines=a.lines, pan=ps.PAN_STEREO if a.stereo else ps.PAN_MONO)
+    p = ps.Psg(nnom, lines=a.lines, pan=ps.PAN_STEREO if a.stereo else ps.PAN_MONO, **kw)
     p.load(init)
     gain, ks = ps.Gain(), []
     bad_p = bad_o = shown = 0
     first_p = first_o = None
+    cur = (a.lines, a.alines)
+    switches = []
+
+    def same(L, R, fr):
+        return all(np.array_equal(side[:, 1], np.array(w)) for side, w in zip(fr, (L, R)))
     for f, fr in enumerate(frames):
         n = fr[0].shape[0]
-        L, R = p.frame(byf.get(f, []), n)
+        if a.follow:
+            p0 = copy.deepcopy(p)
+            L, R = p.frame(byf.get(f, []), n)
+            if not same(L, R, fr):
+                # (one of the two changed first: 313/313 and 262/262 give the same T)
+                for c in sorted(((262, 262), (262, 313), (313, 262), (313, 313)),
+                                key=lambda c: (c[0] != cur[0]) + (c[1] != cur[1])):
+                    if c == cur:
+                        continue
+                    if not a.rate and c[1] != cur[1]:
+                        continue            # (Paula rate: N is the PAL frame's, only the MSX lines change)
+                    q = copy.deepcopy(p0)
+                    if a.rate:
+                        q.nfix = ((a.rate * c[1] * 227) << 16) // 3546895
+                    q.set_t(c[0], n)
+                    L2, R2 = q.frame(byf.get(f, []), n)
+                    if same(L2, R2, fr):
+                        p, L, R, cur = q, L2, R2, c
+                        switches.append((f, c))
+                        break
+        else:
+            L, R = p.frame(byf.get(f, []), n)
         outs = gain.frame([s[:, 0] + s[:, 1] for s in fr])
         ks.append(gain.k)
         g = ps.AGC_Q8[gain.k]
@@ -119,6 +168,8 @@ def main():
                     print(f"frame {f}: output differs at sample {j}: 68k {side[j, 2]} model {out[j]}"
                           f" (FM {side[j, 0]} PSG {side[j, 1]} gain {g})")
                     shown += 1
+    if a.follow:
+        print("switches (frame, (MSX lines, Amiga lines)):", switches)
     t = np.bincount(ks, minlength=ps.AGC_N)
     print(f"PSG: {bad_p} of {len(frames)} frames differ (first {first_p});"
           f" output: {bad_o} differ (first {first_o})")

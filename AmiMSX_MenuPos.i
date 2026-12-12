@@ -115,6 +115,17 @@ MJEND	MACRO
 	MSUB	MN_MixStereo		;   Stereo
 	MSCOUNT	NS_Mix
 	MITEM	MN_Filter		; Audio Filter (less hiss)
+	IFD	AHI
+	MITEM	MN_AhiOut		; Sound Output (6.0)
+	MSUB	MN_AhiPaula		;   Paula
+	MSUB	MN_AhiOn		;   AHI
+	MSCOUNT	NS_AhiOut
+	MITEM	MN_AhiMode		; AHI Mode (6.0)
+	MSUB	MN_AhiNow		;   AHI: <mode name>, a disabled line
+	MSUB	MN_AhiPick		;   Pick AHI Mode...
+	MSUB	MN_AhiAuto		;   Automatic
+	MSCOUNT	NS_AhiMode
+	ENDC
 	MITEM	MN_EmulationBar1		; ---
 	MITEM	MN_Scan		; RTG Scanlines
 	MSUB	MN_ScanOff		;   Off

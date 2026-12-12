@@ -7,6 +7,8 @@ error of the model against that reference (SNR, dB) and the same for plain
 point sampling (no box filter) to show what the filter buys.
 
 Usage: python tools/psg_compare.py <capture prefix> [--n 313] [--from s] [--secs s]
+       [--rate 48000]   (MIX48: the rate's 16.16 N a frame, fraction carried,
+                         and its high-pass shift, as the 68k)
 """
 import argparse, wave
 import numpy as np
@@ -16,6 +18,25 @@ import psg_synth as ps
 
 Z80 = 3579545
 FRAME = 313 * 228 / Z80               # seconds an MSX (PAL) frame
+RATE = NFIX = None                    # (--rate) run-time rate, its 16.16 N
+
+
+def frame_ns(n, frames):
+    """N for each frame: n, or (--rate) the rate's N with the fraction carried."""
+    if not RATE:
+        return [n] * frames
+    out, acc = [], 0
+    for _ in range(frames):
+        acc += NFIX
+        out.append(acc >> 16)
+        acc &= 0xFFFF
+    return out
+
+
+def psg(n, pan=ps.PAN_MONO):
+    if RATE:
+        return ps.Psg(n, pan=pan, nfix=NFIX, hp=ps.hp_shift(RATE))
+    return ps.Psg(n, pan=pan)
 
 
 def load(path):
@@ -25,18 +46,21 @@ def load(path):
 
 def events(prefix, n):
     ev = {}
-    for l in open(prefix + "_writes.txt"):
-        k, t, r, v = l.split()
+    lines = [l.split() for l in open(prefix + "_writes.txt")]
+    last = max(int(float(t) / FRAME) for _, t, _, _ in lines)
+    ns = frame_ns(n, last + 1)
+    for k, t, r, v in lines:
         if k != "P":
             continue
         x = float(t) / FRAME
         f = int(x)
-        ev.setdefault(f, []).append((int((x - f) * n), int(r), int(v)))
+        ev.setdefault(f, []).append((int((x - f) * ns[f]), int(r), int(v)))
     return ev
 
 
 def render(ev, n, f0, f1, only=None, point=False):
-    p = ps.Psg(n)
+    p = psg(n)
+    ns = frame_ns(n, f1)
     if point:
         p._tone = lambda c, p=p: _point_tone(p, c)
         p._noise = lambda p=p: _point_noise(p)
@@ -49,7 +73,7 @@ def render(ev, n, f0, f1, only=None, point=False):
             for _, r, v in e:
                 p.write(r, v)
             continue
-        L, _ = p.frame(e)
+        L, _ = p.frame(e, ns[f])
         out += L
     return np.array(out, np.float64)
 
@@ -82,10 +106,14 @@ def main():
     ap.add_argument("--secs", type=float, default=20)
     ap.add_argument("--start", type=float, default=None,
                     help="capture start time (snd_capture --from), default 15")
+    ap.add_argument("--rate", type=int, help="(MIX48) a run-time rate")
     a = ap.parse_args()
     start = a.start if a.start is not None else 15.0
     n = a.n
     fs = n / FRAME
+    if a.rate:
+        set_rate(a.rate)
+        n, fs = NFIX >> 16, a.rate
     ev = events(a.prefix, n)
     f0 = int((start + a.t0) / FRAME)
     f1 = f0 + int(a.secs / FRAME)
@@ -106,6 +134,11 @@ def main():
             continue
         print(f"ch{c + 1}: model   " + fmt(metrics(I, M, fs)))
         print(f"     point   " + fmt(metrics(I, P, fs)))
+
+
+def set_rate(rate):
+    global RATE, NFIX
+    RATE, NFIX = rate, round(rate * FRAME * 65536)
 
 
 W = 1024

@@ -1,18 +1,18 @@
 @database AmiMSX Emulator.
-@version $VER: AmiMSX.guide 5.9 (4.12.2026)
+@version $VER: AmiMSX.guide 6.0 (12.12.2026)
 @font topaz.font 8
 
 @node MAIN "AmiMSX Emulator."
                         <=------------------------=>
-                           AmiMSX Emulator v5.9
-                          ( 04.12.2026 - Freeware )
+                           AmiMSX Emulator v6.0
+                          ( 12.12.2026 - Freeware )
                         <=------------------------=>
                             for AMIGA computers.
 
             1994-2000/2009/2021 By: Juan Antonio Gómez Gálvez
                       GUS Entertainment / RED Soft
 
-                             @{"New in 4.x, 5.x " link Nuevo40}
+                             @{"New in 4.x-6.x  " link Nuevo40}
                              @{"MSX turbo R     " link TurboR}
                              @{"Note from author" link Autor}
 
@@ -30,7 +30,7 @@
                              @{"Greetings       " link Agraiments}
 
 
-     AmiMSX 4.x and 5.x are a community update, made with the author's
+     AmiMSX 4.x to 6.x are a community update, made with the author's
                               permission.
 
             Please report problems as issues on GitHub:
@@ -41,10 +41,10 @@
 
 @node Nuevo40 "AmiMSX Emulator."
 
-@{fg highlight}    New in 4.x and 5.x:
-@{fg text}    -------------------
+@{fg highlight}    New in 4.x to 6.x:
+@{fg text}    ------------------
 
-    AmiMSX 4.x and 5.x are a community update of AmiMSX, made with the
+    AmiMSX 4.x to 6.x are a community update of AmiMSX, made with the
 permission of Juan Antonio Gómez Gálvez.  It is built from his v3.1
 source, with parts of his later v3.2/v3.5 source.  Accuracy comes first.
 
@@ -73,7 +73,8 @@ https://github.com/z00p/AmiMSX/issues
       (in the PiStorm and RTG presets).
 
     - Options:  Speed, Use Japanese ID (60 Hz), Kanji ROM, Sound mix
-      (Classic, Mono or Stereo), Audio filter, RTG scanlines.  (See
+      (Classic, Mono or Stereo), Sound Output (Paula or AHI), AHI Mode,
+      Audio filter, RTG scanlines.  (See
       @{"Emulation Menu" link MenuOpt}.)
 
     - Cartridges:  mapper from a ROM database, 8Kb, 48/64Kb and 4Mb
@@ -90,8 +91,8 @@ https://github.com/z00p/AmiMSX/issues
     The full list is in Docs/CHANGES_4.x.txt.
 
 
-@{fg highlight}    Credits for 4.x and 5.x:
-@{fg text}    ------------------------
+@{fg highlight}    Credits for 4.x to 6.x:
+@{fg text}    -----------------------
 
     AmiMSX:    Juan Antonio Gómez Gálvez, GUS Entertainment / RED Soft
     Community update:  z00p
@@ -107,16 +108,19 @@ https://github.com/z00p/AmiMSX/issues
 @{fg highlight}    Presets:
 @{fg text}    --------
 
-    Start AmiMSX from one of the five preset icons.  Each one has its own
+    Start AmiMSX from one of the seven preset icons.  Each one has its own
 settings file, and Save Settings writes to the preset you started.
+RTG AHI and Turbo R RTG AHI (6.0) are the RTG and Turbo R RTG presets
+with Sound Output AHI (see @{"Emulation Menu" link MenuOpt});  on a CPU
+without AHI support they play on Paula.
 
     There are two programs:
 
     AmiMSX           MSX, MSX2 and MSX2+, for every CPU.  The AGA 030,
-                     AGA and RTG presets start it.
+                     AGA, RTG and RTG AHI presets start it.
     AmiMSX Turbo R   the same emulator with the MSX turbo R machine
-                     added.  The Turbo R AGA and Turbo R RTG presets
-                     start it.  It always starts as the turbo R, and
+                     added.  The Turbo R AGA, Turbo R RTG and Turbo
+                     R RTG AHI presets start it.  It always starts as the turbo R, and
                      its own settings file is S:AmiMSXTurboR.prefs.
 
     Why two:  the turbo R support costs speed on every MSX machine, not
@@ -186,6 +190,18 @@ be 16 or 32-bit.  RTGMODE= wins over the mode saved in the settings (see
 Emulation > RTG Screen Mode);  a mode that won't open gives the
 automatic one.
 
+@{fg highlight}    <*> ToolType AHIMODE=<mode>:
+@{fg text}    ----------------------------
+
+    Sound Output and the AHI mode for this run, over the settings (see
+Emulation > Sound Output and AHI Mode).  AHIMODE=OFF plays on Paula.
+AHIMODE=AUTO plays through AHI in the default mode set in AHI Prefs.
+AHIMODE=$001A0000 (or 0x001A0000) plays through AHI in the mode with
+that ID (hex);  a mode that is gone gives the saved mode, then the
+default one.  AHI still needs RTG, a 68040 or 68060 and Sound Mix Mono
+or Stereo.  A choice made in the menu replaces the word until AmiMSX
+quits.
+
 @{fg highlight}    <*> ToolType SCANLINES=<n>:
 @{fg text}    ---------------------------
 
@@ -205,6 +221,7 @@ drawer.  Without it, AmiMSX uses S:AmiMSX2.prefs.
 
     AmiMSX [game] [AGA|RTG] [ONEGAME] [MENU] [PROFILE=030|FAST|AUTO]
            [PREFS=<file>] [B=<disk>] [R2=<cartridge>] [RTGMODE=<mode>]
+           [AHIMODE=<mode>]
 
     game       the first word that isn't one of these, or a "quoted"
                name (with spaces).  A .dsk goes into drive A, a .cas
@@ -226,6 +243,7 @@ drawer.  Without it, AmiMSX uses S:AmiMSX2.prefs.
                Without PREFS or PROFILE, S:AmiMSX2.prefs as before.
     B=         drive B's disk image.  R2= a cartridge for Slot 2.
     RTGMODE=   the RTG mode for play (see ToolType RTGMODE=).
+    AHIMODE=   Sound Output and the AHI mode (see ToolType AHIMODE=).
 
     Words are in any case, and KEY=value or KEY value both work.
 
@@ -234,7 +252,7 @@ drawer.  Without it, AmiMSX uses S:AmiMSX2.prefs.
 
     A game's project icon whose default tool is AmiMSX (with its full
 path) works the same way.  Its ToolTypes may hold AGA, ONEGAME, MENU and
-PROFILE= as well as RTG, SCANLINES, RTGMODE and PREFS.
+PROFILE= as well as RTG, SCANLINES, RTGMODE, AHIMODE and PREFS.
 
     AmiMSX Turbo R takes the same words.  In a Shell or a script, put its
 name in quotes:
@@ -261,7 +279,7 @@ window, a missing library).
 @{fg highlight}    MSX turbo R:
 @{fg text}    ------------
 
-    AmiMSX 5.x can be an MSX turbo R:  a Panasonic FS-A1GT, with the
+    Since 5.0 AmiMSX can be an MSX turbo R:  a Panasonic FS-A1GT, with the
 R800 CPU and its own instruction timing (and the MULUB/MULUW multiply
 instructions), BASIC 4.1 and MSX-DOS 2.31 from the machine's firmware,
 the S1990, the E6h timer, PCM sound (ports A4h/A5h), the GT's clock chip
@@ -317,8 +335,6 @@ as the MSX2+.  Without the kanji font, kanji characters are blank.
       recording is not emulated).
     - No MIDI, and no speed difference between the R800's ROM and DRAM
       modes.
-    - BASIC:  the CALL KANJI screen is drawn small in the top-left
-      corner.
     - LostWord Episode 0:  stays blank on the RTG screen of a PiStorm
       A1200 (it runs on the Amiga's own output, and on RTG in WinUAE).
 
@@ -535,6 +551,12 @@ machines most games were written for.  With Display [Auto] the
 display follows.  Off:  an international machine at 50 Hz.  It applies to
 MSX, MSX2 and MSX2+.
 
+    MSX2 (6.0):  the MSX2 BIOS is a European one and set the VDP to 50 Hz
+itself, so until 5.9 MSX2 games ran at 50 Hz with this option on.  Now
+the option makes it a Japanese MSX2 at 60 Hz too, so games run at
+Japanese speed.  Untick it for European 50 Hz games.  The MSX2+ was
+already Japanese and is unchanged.
+
 @{fg highlight}    <*> Kanji ROM:
 @{fg text}    --------------
 
@@ -553,7 +575,8 @@ It is optional:  without it kanji characters come out blank.  (See
 speakers.  (Sound chip PSG too since 5.4; before, PSG+FM only.)
 
     Classic:  the PSG plays on Amiga channels 0-2 and the FM on channel 3,
-as in 4.6.  The FM comes from the left speaker only, and with FM the
+as in 4.6.  With Sound chip SCC or SCC+, the SCC has the four Amiga
+channels and the PSG is not played.  The FM comes from the left speaker only, and with FM the
 PSG's noise (drums, explosions) is lost.  A PSG channel whose tone is
 off is silent, so digitised sound played through the PSG's volumes
 (Puzzle Mania XXXL) is not heard.  The least CPU time.
@@ -569,10 +592,16 @@ a loud note, so peaks are not squashed (5.4).
     Stereo:  as Mono, with the PSG's channels spread a little: A to the
 left, B in the centre, C to the right.  The FM stays in the centre.
 
+    SCC and SCC+ (6.0):  with Sound chip SCC or SCC+, Mono and Stereo make
+all five SCC voices in software, in tune, and mix them with the PSG in
+the centre, so Konami SCC games play their PSG drums and effects too.
+
     Without a setting saved, fast CPUs (68040/68060, or the PiStorm preset)
 get Mono and the others Classic.  Mono and Stereo need much more CPU
 time than Classic: on a 68030 at 50 Mhz, Lilly's Saga drops from about
-87% to 72% speed.  They are for PiStorm and other fast CPUs.  With Sound
+87% to 72% speed, and with Sound chip SCC Space Manbow drops from about
+92% to 75% (Nemesis 2 and Salamander stay at full speed).  They are for
+PiStorm and other fast CPUs.  With Sound
 chip PSG there are no FM voices to make, so the mix costs less.
 
     A change takes effect at the next Power ON or Reset.  Continue keeps
@@ -583,6 +612,71 @@ the mix the game started with.
 
     Keeps the Amiga's low-pass filter on while a game runs, for less hiss
 from the FM and PSG sound.  The power LED stays lit.
+
+@{fg highlight}    <*> Sound Output:  Paula / AHI
+@{fg text}    ------------------------------
+
+    Where the sound plays.
+
+    Paula:  the Amiga's own sound chip, as always.  The default.
+
+    AHI:  the Sound Mix (the PSG, the SCC and the FM, and the turbo R's
+PCM) is made at 48 kHz instead of Paula's 15.6 kHz and played through
+AHI, on an AHI sound card or the PiStorm's HDMI audio:  cleaner sound,
+with less of the high hiss and whistle.  The OS keeps
+running while a game plays, in the gap at the end of each frame, so the
+AHI driver can do its work.
+
+    AHI needs the RTG screen, a 68040 or 68060, Sound Mix Mono or Stereo
+and ahi.device (version 4 or later) with a mode that plays at 48 kHz.
+On AGA or a 68030 the item is greyed and Paula plays.  In 6.0 AHI works
+on the RTG screen only;  AHI on the AGA screen is planned.  When AHI
+can't be used for a game, Paula plays it, and after the game the menu's
+title bar says what the sound played on:
+
+    Sound: AHI: <mode name>                  AHI played.
+    Sound: Paula (AHI needs Sound Mix Mono or Stereo)
+                                             Sound Mix is on Classic.
+    Sound: Paula (no ahi.device)             AHI isn't installed.
+    Sound: Paula (the AHI mode didn't open)  the mode won't open, or
+                                             another program has it.
+    Sound: Paula (AHI's rate is not 48 kHz)  the mode can't play 48 kHz.
+    Sound: Paula (AHI stopped, Paula took over)
+                                             the AHI driver stopped
+                                             during the game.
+    Sound: Paula (AHI mode too slow: pick a low latency mode)
+                                             the mode mixes in large
+                                             bursts and dropped out.
+
+    The choice takes effect at the next Power ON or Continue, and Save
+Settings keeps it.  The AHIMODE= ToolType or word wins over it (see
+ToolType AHIMODE=).
+
+    Known issues:  turbo R games are CPU-bound in heavy scenes on a
+PiStorm, so the frame rate dips there, with AHI as with Paula.  The
+driver can run short of sound now and then;  these underruns are not
+audible.
+
+@{fg highlight}    <*> AHI Mode:
+@{fg text}    -------------
+
+    The AHI audio mode for Sound Output AHI.  The first line shows the
+mode, such as "AHI: UAE :16 bit HIFI Stereo++", or "AHI default" for
+the default mode set in AHI Prefs.
+
+    - Pick AHI Mode...:  AHI's mode requester.  Picking a mode also sets
+Sound Output to AHI.
+
+    - Automatic:  the default mode in AHI Prefs.
+
+    PiStorm HDMI:  Emu68 HDMI's plain modes mix in large bursts and drop
+out in games.  Use the low-latency mode;  Automatic picks it unless AHI
+Prefs says otherwise.
+
+    A new mode applies at the next Power ON or Continue, and Save
+Settings keeps it.  The AHIMODE= ToolType or word wins over the saved
+mode.  A saved mode that is gone (another card) gives the default one.
+Greyed with Sound Output.
 
 @{fg highlight}    <*> RTG Scanlines:
 @{fg text}    ------------------
@@ -741,8 +835,9 @@ moves to MSX port B.  The left and right mouse buttons are the MSX
 mouse buttons.  With both this and Joystick as Mouse ticked, this one
 is used.  Saved with the settings and in a game's own settings.
 
-    Known issue (5.5):  with Swap Joystick Ports on, the mouse is in MSX
-port B and the pointer drifts.  Leave Swap off for mouse games.
+    Known issue:  MSX Legends with the mouse in MSX port B (Swap Joystick
+Ports on) can drift, as the game's own port scan can pick the wrong
+port.  Leave Swap off for it.
 
 @endnode
 
@@ -1223,10 +1318,13 @@ the emulator.
 @{fg highlight}    <*>  SCC  (Sound Custom Chip):   Emulated at 98%.   
 @{fg text}    ------------------------------
 
-    Amiga cannot emulate it correctly:
+    With Sound Mix Classic, the SCC plays on the Amiga's own channels:
 
     - The SCC chip has 5 channels and Amiga only 4, when it uses 5
-channels, channel 5 will not be emulated.
+channels, channel 5 will not be emulated.  The PSG is not played.
+
+    With Sound Mix Mono or Stereo (6.0), the five voices are made in
+software and mixed with the PSG, all in tune.  (See @{"Emulation Menu" link MenuOpt}.)
 
 @{fg highlight}    <*>  SCC+  (Sound Custom Chip+):   Emulated at 98%.
 @{fg text}    --------------------------------
@@ -1431,6 +1529,18 @@ MSX configurations.  Like with some Amiga software today.  (Ed.))
     - Set RAM: to 256Kb.
     - Set DOS instead DOS2.
 
+@{fg highlight}    <*> Known issues:
+@{fg text}    -----------------
+
+    - Zanac EX Enhanced:  now and then a single frame of play shows
+      scrambled tiles (less often than before).
+    - YokoXevi:  the game's own colours are not used on the title
+      screen (blue sky instead of lavender), and both logo versions show
+      faintly at once;  on RTG the logo flickers.
+
+    Please report others as issues on GitHub:
+https://github.com/z00p/AmiMSX/issues
+
 @endnode
 
 
@@ -1575,7 +1685,7 @@ Note: Test included in 'MVD files/Speed Test.MVD'
 
                       <=----------------------------=>
 
-    * AmiMSX 4.x and 5.x:
+    * AmiMSX 4.x to 6.x:
 
           Juan Antonio Gómez Gálvez, GUS Entertainment / RED Soft
 

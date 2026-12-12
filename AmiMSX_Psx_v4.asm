@@ -86,6 +86,23 @@ PsxInC:	MOVE.L	#1<<16,PX_PER(A0)
 	MOVE.W	#PSX_AGCK0,PsxMxK
 	CLR.W	PsxMxN
 	CLR.W	PsgLogN
+	IFD	MIX48
+	CLR.L	PsxTN			; (MIX48) T made again at the first frame.
+	MOVE.L	FMXRate,D0		; The high-pass shift for the rate: 8 at
+	MOVEQ	#8,D1			; 15.6 kHz (a 9.7 Hz corner), one more an
+PsxInH:	CMP.L	#22097,D0		; octave above (to the nearest): 10 at 48
+	BLS.S	PsxInH1			; kHz (7.5 Hz; 9 would be 14.9 Hz).
+	LSR.L	#1,D0
+	ADDQ.W	#1,D1
+	BRA.S	PsxInH
+PsxInH1:MOVE.W	D1,PsxHpSh
+	ENDC
+	IFD	AHI
+	TST.B	FMX48On			; (AHI) Paula's rate: its shift
+	BNE.S	PsxInH2
+	MOVE.W	#PSX_HPSHIFT,PsxHpSh
+PsxInH2:
+	ENDC
 	MOVE.L	#PSX_TPAL,D0		; T for a PAL frame at this N (PsxFrame
 	MOVEQ	#0,D1			; redoes it each frame from the nominal
 	MOVE.W	FMXN,D1			; N, set at the first restart).
@@ -343,14 +360,19 @@ PSXPL2=2
 PSXPR2=6
 
 ; High-pass (about 10 Hz): y += (x - x') << 8 - y >> 8; out y >> 8.
-PSXHP	MACRO	; \1 = input/output register, \2 = PsxX?, \3 = PsxY?
-	MOVE.L	\1,D0
+PSXHP	MACRO	; \1 = input/output register, \2 = PsxX?, \3 = PsxY?,
+	MOVE.L	\1,D0	; \4 = 1: the rate's shift (MIX48), 0: Paula's
 	SUB.L	\2,D0
 	MOVE.L	\1,\2
 	LSL.L	#8,D0
 	MOVE.L	\3,D1
 	MOVE.L	D1,D2
+	IFNE	\4
+	MOVE.W	PsxHpSh,D3		; (MIX48: the rate's shift)
+	ASR.L	D3,D2
+	ELSE
 	ASR.L	#PSX_HPSHIFT,D2
+	ENDC
 	ADD.L	D0,D1
 	SUB.L	D2,D1
 	MOVE.L	D1,\3
@@ -360,14 +382,24 @@ PSXHP	MACRO	; \1 = input/output register, \2 = PsxX?, \3 = PsxY?
 
 ; -------------------------------------> One output sample (Psg.sample):
 ; D5 = left, D6 = right (mono: D5), in FM mix units. Uses D0-D6, A3, A6.
-PsxSample:
+; PSXSMP \1 = the high-pass shift (PSXHP's \4). AHI builds have two:
+; PsxSample (Paula's rate, as without MIX48) and PsxSample48.
+	IFD	MIX48
+	IFND	AHI
+PSX_SH0=1				; (MIX48 alone: the rate's shift)
+	ENDC
+	ENDC
+	IFND	PSX_SH0
+PSX_SH0=0
+	ENDC
+PSXSMP	MACRO
 	MOVE.L	#256,D4
 	MOVE.B	PsxR+7,D0
 	AND.B	#$38,D0
 	CMP.B	#$38,D0
-	BEQ.S	PsxSa1
+	BEQ.S	\@a1
 	BSR	PsxNoise
-PsxSa1:	MOVE.W	PsxEstep,D0
+\@a1:	MOVE.W	PsxEstep,D0
 	MOVE.W	PsxEatt,D1
 	EOR.W	D1,D0
 	MOVE.W	(PsxEnv.L,D0.W*2),PsxEv
@@ -377,26 +409,33 @@ PsxSa1:	MOVE.W	PsxEstep,D0
 	PSXCH	1
 	PSXCH	2
 	TST.B	PsxEheld		; Envelope: on by T, steps of eper.
-	BNE.S	PsxSa3
+	BNE.S	\@a3
 	MOVE.L	PsxT,D0
 	LSR.L	#2,D0
 	ADD.L	PsxEcnt,D0
 	MOVE.L	PsxEper,D1
 	CMP.L	D1,D0
-	BCC.S	PsxSa2
+	BCC.S	\@a2
 	MOVE.L	D0,PsxEcnt
-	BRA.S	PsxSa3
-PsxSa2:	DIVUL.L	D1,D2:D0		; D0 = steps, D2 = the rest
+	BRA.S	\@a3
+\@a2:	DIVUL.L	D1,D2:D0		; D0 = steps, D2 = the rest
 	MOVE.L	D2,PsxEcnt
 	MOVE.W	D0,D1
 	BSR	PsxEnvSteps
-PsxSa3:	TST.B	PsxStereo
-	BEQ.S	PsxSa4
+\@a3:	TST.B	PsxStereo
+	BEQ.S	\@a4
 	LSR.L	#2,D5
 	LSR.L	#2,D6
-	PSXHP	D6,PsxXR,PsxYR
-PsxSa4:	PSXHP	D5,PsxXL,PsxYL
+	PSXHP	D6,PsxXR,PsxYR,\1
+\@a4:	PSXHP	D5,PsxXL,PsxYL,\1
 	RTS
+	ENDM
+PsxSample:
+	PSXSMP	PSX_SH0
+	IFD	AHI
+PsxSample48:
+	PSXSMP	1
+	ENDC
 
 ; -------------------------------------> Once a frame, from FMXFrame (the FM
 ; voices are in FMXMix): this frame's PSG writes at their samples, the PSG
@@ -410,9 +449,41 @@ PsxFrame:
 	MOVE.L	#PSX_TNTSC,D0
 	MOVE.W	#262,D7
 PsxFr1:	MOVE.W	D7,PsxVP
+	IFD	AHI
+	TST.B	FMX48On
+	BEQ	PsxAtP
+	ENDC
+	IFD	MIX48
+	MOVE.L	FMXNfix,D3		; (MIX48) T from the 16.16 nominal N:
+	CMP.L	PsxTN,D3		; (ticks << 16) / Nfix, made again when
+	BNE.S	PsxFr0			; it or the lines change.
+	CMP.W	PsxTV,D7
+	BEQ.S	PsxFr2
+PsxFr0:	MOVE.L	D3,PsxTN
+	MOVE.W	D7,PsxTV
+	MOVE.L	D0,D1
+	CLR.W	D1
+	SWAP	D1
+	MOVE.L	D0,D2
+	SWAP	D2
+	CLR.W	D2
+	DIVU.L	D3,D1:D2
+	MOVE.L	D2,D0
+	IFD	AHI
+	BRA	PsxAtE
+	ENDC
+	ENDC
+	IFNE	MXPA
+	IFD	AHI
+PsxAtP:
+	ENDC
 	MOVEQ	#0,D1
 	MOVE.W	FMXNnom,D1
 	DIVU.L	D1,D0
+	ENDC
+	IFD	AHI
+PsxAtE:
+	ENDC
 	CMP.L	PsxT,D0
 	BEQ.S	PsxFr2
 	BSR	PsxSetT
@@ -463,6 +534,10 @@ PsxFrE:	MOVE.W	#$7FFF,6(A0)		; (end: no sample reaches it)
 	LEA	PsxBufL,A0
 	LEA	PsxBufR,A1
 	MOVEQ	#0,D7
+	IFD	AHI
+	TST.B	FMX48On			; (AHI: at 48 kHz the rate's high-pass)
+	BNE.S	PsxF48
+	ENDC
 PsxFrS:	CMP.W	6(A2),D7
 	BCS.S	PsxFrS1
 	BSR	PsxFrW
@@ -473,6 +548,19 @@ PsxFrS1:BSR	PsxSample
 	ADDQ.W	#1,D7
 	CMP.W	FMXN,D7
 	BCS.S	PsxFrS
+	IFD	AHI
+	BRA.S	PsxFrS2
+PsxF48:	CMP.W	6(A2),D7
+	BCS.S	PsxF481
+	BSR	PsxFrW
+	BRA.S	PsxF48
+PsxF481:BSR	PsxSample48
+	MOVE.W	D5,(A0)+
+	MOVE.W	D6,(A1)+
+	ADDQ.W	#1,D7
+	CMP.W	FMXN,D7
+	BCS.S	PsxF48
+	ENDC
 PsxFrS2:CMP.W	#$7FFF,6(A2)		; Writes for past the end (rounding):
 	BEQ.S	PsxFrS3			; applied now.
 	BSR	PsxFrW
@@ -516,6 +604,42 @@ PsxFrWr:
 ; frame's gain first (PsxGain), then each side times it, split into the
 ; high byte and low 6 bits for the next ring block.
 PsxOut:
+	IFD	AHI
+	TST.B	FMX48On
+	BEQ	PsxOuPa
+	ENDC
+	IFD	MIX48			; (MIX48) No Paula: the gain, then each
+	BSR	PsxGain			; side's output words back into its
+	IFD	AHI
+	BSR	PsxOuDum
+	ENDC
+	LEA	PsxBufL,A3		; PSG buffer (AHI's source, step 2).
+	IFD	AHI
+	BSR	PsxOutSide48
+	ELSE
+	BSR	PsxOutSide
+	ENDC
+	TST.B	PsxStereo
+	BEQ.S	PsxOu48
+	IFD	AHI
+	BSR	PsxOuDum
+	ENDC
+	LEA	PsxBufR,A3
+	IFD	AHI
+	BSR	PsxOutSide48
+	ELSE
+	BSR	PsxOutSide
+	ENDC
+PsxOu48:RTS
+	IFD	AHI
+PsxOuDum:
+	LEA	AhiDummy,A1		; (AHI) the Paula bytes PsxOutSide also
+	LEA	AhiDummy+FMXMAXN,A2	; writes: nowhere (Paula is silent)
+	RTS
+PsxOuPa:
+	ENDC
+	ENDC
+	IFNE	MXPA
 	MOVE.W	FMXWrite,D2
 	CMP.W	FMXPlay,D2
 	BEQ	PsxOuFull
@@ -552,11 +676,21 @@ PsxOu3:
 PsxOuFull:
 	ADDQ.W	#1,FMXOver		; (Ring full: this frame is dropped,
 	BRA.S	PsxOu3			; the gain as it was.)
+	ENDC
 
 ; One side: A3 = PSG samples, FMXMix the FM, out to A1 (high) and A2 (low).
 ; D3 = the gain (16.16), D4 = samples left of its ramp, D5 = its step.
-; Uses D0-D5, A0.
-PsxOutSide:
+; Uses D0-D5, A0. PSXOUTS \1 = 1: the output word back into (A3) too
+; (MIX48). AHI builds have PsxOutSide (Paula) and PsxOutSide48.
+	IFD	MIX48
+	IFND	AHI
+PSX_OW0=1
+	ENDC
+	ENDC
+	IFND	PSX_OW0
+PSX_OW0=0
+	ENDC
+PSXOUTS	MACRO
 	LEA	FMXMix,A0
 	MOVE.L	PsxRmpG,D3
 	MOVE.L	PsxRmpD,D5
@@ -566,20 +700,20 @@ PsxOutSide:
 	IFD	PSXREC
 	MOVE.L	PsxRecOP,A4		; (check build) N, then the 14-bit
 	CMP.L	#PsxRecOEnd-1024,A4	; samples of each side (FM, PSG, out).
-	BCC.S	PsxOSr
+	BCC.S	\@r
 	MOVE.W	FMXN,(A4)+
-PsxOSr:
+\@r:
 	ENDC
-PsxOSL:	MOVE.W	(A0)+,D0
+\@l:	MOVE.W	(A0)+,D0
 	EXT.L	D0
 	MOVE.W	(A3)+,D1
 	EXT.L	D1
 	IFD	PSXREC
 	CMP.L	#PsxRecOEnd-1024,A4	; (check build) FM, PSG, then the
-	BCC.S	PsxOSr1			; output below.
+	BCC.S	\@r1			; output below.
 	MOVE.W	D0,(A4)+
 	MOVE.W	D1,(A4)+
-PsxOSr1:
+\@r1:
 	ENDC
 	ADD.L	D1,D0			; FM + PSG
 	MOVE.L	D3,D1
@@ -587,34 +721,46 @@ PsxOSr1:
 	MULS.L	D1,D0			; x gain >> 8
 	ASR.L	#8,D0
 	CMP.L	#PSX_FULL,D0		; 14 bits (PsxGain keeps inside them,
-	BLE.S	PsxOS1			; unless even the lowest gain can't).
+	BLE.S	\@1			; unless even the lowest gain can't).
 	MOVE.L	#PSX_FULL,D0
-PsxOS1:	CMP.L	#-PSX_FULL-1,D0
-	BGE.S	PsxOS2
+\@1:	CMP.L	#-PSX_FULL-1,D0
+	BGE.S	\@2
 	MOVE.L	#-PSX_FULL-1,D0
-PsxOS2:
+\@2:
 	IFD	PSXREC
 	CMP.L	#PsxRecOEnd-1024,A4
-	BCC.S	PsxOSr2
+	BCC.S	\@r2
 	MOVE.W	D0,(A4)+
-PsxOSr2:
+\@r2:
 	ENDC
+	IFNE	\1
+	MOVE.W	D0,-2(A3)		; (MIX48: the output word, in place)
+	ENDC
+	IFNE	MXPA
 	MOVE.L	D0,D1			; High byte (signed), low 6 bits.
 	ASR.L	#6,D1
 	MOVE.B	D1,(A1)+
 	AND.B	#63,D0
 	MOVE.B	D0,(A2)+
+	ENDC
 	SUBQ.W	#1,D4			; The ramp: a step a sample, then
-	BMI.S	PsxOS4			; the new gain exactly.
-	BEQ.S	PsxOS3
+	BMI.S	\@4			; the new gain exactly.
+	BEQ.S	\@3
 	ADD.L	D5,D3
-	BRA.S	PsxOS4
-PsxOS3:	MOVE.L	PsxRmpT,D3
-PsxOS4:	DBF	D2,PsxOSL
+	BRA.S	\@4
+\@3:	MOVE.L	PsxRmpT,D3
+\@4:	DBF	D2,\@l
 	IFD	PSXREC
 	MOVE.L	A4,PsxRecOP
 	ENDC
 	RTS
+	ENDM
+PsxOutSide:
+	PSXOUTS	PSX_OW0
+	IFD	AHI
+PsxOutSide48:
+	PSXOUTS	1
+	ENDC
 
 ; -------------------------------------> Automatic gain, once a frame
 ; (psg_synth.Gain), from the peak of the frame about to be written, both

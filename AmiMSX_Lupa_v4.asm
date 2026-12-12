@@ -5,7 +5,7 @@
 ;
 ;   AmiMSX [game] [keyscript] [driveB] [AGA|RTG] [ONEGAME] [MENU]
 ;          [PROFILE=030|FAST|AUTO] [PREFS=<file>|P=<file>] [RTGMODE=<mode>]
-;          [B=<disk>] [R2=<cartridge>] [S2=<cartridge>]
+;          [B=<disk>] [R2=<cartridge>] [S2=<cartridge>] [AHIMODE=<mode>]
 ;
 ; Words: any case. KEY=value and KEY value both work for the value words;
 ; a word may be "quoted" (spaces), or carry quotes after the = (B="a b.dsk").
@@ -29,6 +29,8 @@
 ; machine has), so the second one could not load while the first waits.
 ; RTGMODE=AUTO|<width>x<height>|<ModeID in hex> (5.7): the RTG play mode, over
 ; the prefs' (RtgModeWord; a mode that can't be used is passed over).
+; AHIMODE=OFF|AUTO|<mode ID in hex> (6.0): Sound Output for this run, over
+; the prefs': OFF Paula, AUTO or an ID AHI with that mode (AhiModeWord).
 ; Workbench: a project icon whose default tool is AmiMSX (sm_ArgList[1]) is
 ; the game when its file exists and is not a settings file (a preset icon
 ; such as "AGA 030" names its own settings file); the project's ToolTypes may
@@ -111,11 +113,27 @@ LupaArgs:
 	JMP	.vt(PC,D0.W)
 .vt:	DC.W	.prof-.vt,.prefs-.vt,.prefs-.vt,.rtgm-.vt
 	DC.W	.b-.vt,.r2-.vt,.s2-.vt,.d2-.vt
+	IFD	AHI
+	DC.W	.ahim-.vt
+	IFD	AHIREPRO
+	DC.W	.load-.vt
+	ENDC
+	ENDC
 .prof:	BSR	LupaProfWord
 .next2:	BRA	.next
 .rtgm:	MOVE.L	A1,A0			; (5.7) RTGMODE=
 	JSR	RtgModeWord
 	BRA	.next
+	IFD	AHI
+.ahim:	MOVE.L	A1,A0			; (6.0) AHIMODE=
+	JSR	AhiModeWord
+	BRA	.next
+	IFD	AHIREPRO
+.load:	MOVE.L	A1,A0			; (test) LOAD=<lines a frame>
+	JSR	AhiRpLoadWord
+	BRA	.next
+	ENDC
+	ENDC
 .prefs:	LEA	NomPrefs,A0
 	MOVE.W	#NOMPREFSLEN-2,D1
 	BSR	LupaCopy
@@ -626,7 +644,14 @@ LupaLineMax=512
 LK_VAL=4				; LupaKeys from here on take a value.
 LupaKeys:	DC.B	"AGA",0,"RTG",0,"ONEGAME",0,"MENU",0
 		DC.B	"PROFILE",0,"PREFS",0,"P",0,"RTGMODE",0
-		DC.B	"B",0,"R2",0,"S2",0,"D2",0,0
+		DC.B	"B",0,"R2",0,"S2",0,"D2",0
+	IFD	AHI
+		DC.B	"AHIMODE",0
+	IFD	AHIREPRO
+		DC.B	"LOAD",0
+	ENDC
+	ENDC
+		DC.B	0
 LupaKAga:	DC.B	"AGA",0
 LupaKOne:	DC.B	"ONEGAME",0
 LupaKMenu:	DC.B	"MENU",0

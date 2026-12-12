@@ -1670,7 +1670,7 @@ MSX2SC:
     DC.L    $00000000
 
 MSX2WTitle:
-    DC.B    'AmiMSX Emulator v5.9 (Pro) '
+    DC.B    'AmiMSX Emulator v6.0 (Pro) '
     INCLUDE 'buildid.i'                ; (4.0) build reference (build.sh)
     DC.B    0
     CNOP    0,2
@@ -3176,10 +3176,10 @@ UnProtectIText0:
 
     CNOP    0,2
 AboutIText0:
-    DC.B    'AmiMSX Emulator v5.9',0
+    DC.B    'AmiMSX Emulator v6.0',0
 
 AboutIText1:
-    DC.B    '(December 4th, 2026)',0
+    DC.B    '(December 12th, 2026)',0
 
 AboutIText2:
     DC.B    'Full Program & Emulation Systems:',0
@@ -3209,7 +3209,7 @@ AboutIText10:
     DC.B    'Zener and Sandman',0
 
 AboutIText11:
-    DC.B    'Community update (4.x, 5.x):',0
+    DC.B    'Community update (4.x to 6.x):',0
 
 AboutIText12:
     DC.B    'z00p',0
@@ -3431,6 +3431,66 @@ MSX2NewMenu41c:
     DC.W    $0009
     DC.L    0,0
 
+	IFD	AHI
+	MDI	MN_AhiOut		; (6.0) Sound Output: Paula / AHI
+MSX2NewMenuAO:
+    DC.B    2,0
+    DC.L    MSX2MNameAO
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDS	MN_AhiPaula
+MSX2NewMenuAO0:
+    DC.B    3,0
+    DC.L    MSX2MNameAO0
+    DC.L    0
+    DC.W    $0101
+    DC.L    $02,0
+
+	MDS	MN_AhiOn
+MSX2NewMenuAO1:
+    DC.B    3,0
+    DC.L    MSX2MNameAO1
+    DC.L    0
+    DC.W    $0001
+    DC.L    $01,0
+
+	MDSCNT	NS_AhiOut
+	MDI	MN_AhiMode		; (6.0) the AHI mode
+MSX2NewMenuAM:
+    DC.B    2,0
+    DC.L    MSX2MNameAM
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDS	MN_AhiNow
+MSX2NewMenuAM0:
+    DC.B    3,0
+    DC.L    AhiMLabel
+    DC.L    0
+    DC.W    $0010
+    DC.L    0,0
+
+	MDS	MN_AhiPick
+MSX2NewMenuAM1:
+    DC.B    3,0
+    DC.L    MSX2MNameAM1
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDS	MN_AhiAuto
+MSX2NewMenuAM2:
+    DC.B    3,0
+    DC.L    MSX2MNameRM2
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDSCNT	NS_AhiMode
+	ENDC
 	MDI	MN_EmulationBar1
 MSX2NewMenu_EmulationBar1:
     DC.B    2,0
@@ -4550,6 +4610,23 @@ MSX2MNameRM1:
 MSX2MNameRM2:
     DC.B    'Automatic',0
 
+	IFD	AHI
+MSX2MNameAO:
+    DC.B    'Sound Output',0
+
+MSX2MNameAO0:
+    DC.B    'Paula',0
+
+MSX2MNameAO1:
+    DC.B    'AHI',0
+
+MSX2MNameAM:
+    DC.B    'AHI Mode',0
+
+MSX2MNameAM1:
+    DC.B    'Pick AHI Mode...',0
+
+	ENDC
 MSX2MName45c:
     DC.B    'Off',0
 

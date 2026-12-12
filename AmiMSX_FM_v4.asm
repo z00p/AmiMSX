@@ -25,6 +25,17 @@
 ; bits and noise.
 
 	INCLUDE	"Sound/fmx.i"
+	IFD	MIX48
+; (MIX48, check build: the AHI step 1) FMX and PSX mix at a run-time rate,
+; FMXRate (48 kHz), into buffers of up to FMXMAXN samples, with any N a
+; frame to FMXMAXN: the step and vibrato factors from the rate with 8 more
+; fraction bits, the band-limit levels on the plain step (no 2x mix), the
+; rhythm rows for the rate (Sound/fmx48k.dat, tools/fm_synth.py fmxdat
+; --rate), N = rate x the frame's time with the fraction carried. Paula is
+; silent: the mix's output words stay in PsxBufL/R for AHI (step 2).
+	INCLUDE	"Sound/fmx48k.i"
+FMXMAXN=1024		; samples a frame, at most
+	ENDC
 
 CH_CST=0		; carrier state (ST_*)
 CH_MST=1		; modulator state
@@ -59,6 +70,13 @@ FMXInit:
 	MOVEM.L	D0-D7/A0-A6,FMXSave
 	LEA	FMXDat,A5
 	CLR.L	FMXAgcK			; (4.7) Gain x1, no count (and FMXAgcN).
+	IFD	AHI
+	BSR	FMXRatePa		; (AHI) Paula's rate, then 48 kHz if AHI opened
+	BRA	FMXInRt
+; (AHI) Paula's rate, also AhiFall's (AHI gave up in play). A5 = FMXDat.
+; Uses D0-D1, A0.
+FMXRatePa:
+	ENDC
 	MOVE.W	#227,FMXN		; Paula mode: 227 samples/frame at
 	MOVE.W	#313,FMXPer		; period 313, or 313 at period 227.
 	MOVE.L	#FMX_K227,FMXK
@@ -97,6 +115,45 @@ FMXIn227:
 	ADD.L	#FMX_DRLEV,D0
 	ADD.L	A5,D0
 	MOVE.L	D0,FMXDrLev
+	IFD	AHI
+	RTS
+FMXInRt:
+	TST.B	FMX48On			; (AHI) 48 kHz while AHI is open
+	BEQ	FMXIn48x
+	ENDC
+	IFD	MIX48
+	SF	FMXHQ			; (MIX48) No 2x mix (the rate is above
+	MOVE.L	#FMX48_RATE,D1		; it); K and the vibrato's factor x 256
+	MOVE.L	D1,FMXRate		; from the rate, rounded; its rhythm
+	MOVE.L	D1,D2			; rows; N for 50 Hz until FMXSetN has
+	LSR.L	#1,D2			; measured the frame.
+	MOVE.L	#FMX_KC,D0
+	ADD.L	D2,D0
+	DIVU.L	D1,D0
+	MOVE.L	D0,FMXK
+	MOVE.L	#FMX_PMKC,D0
+	ADD.L	D2,D0
+	DIVU.L	D1,D0
+	MOVE.L	D0,FMXPmK
+	IFD	SCCMIX
+	BSR	SccKRate		; (SCCMIX) the SCC's K for the rate
+	ENDC
+	LEA	FMX48Dat,A0
+	LEA	FMX48_BDHIT(A0),A1
+	MOVE.L	A1,FMXBdRow
+	LEA	FMX48_DRLEV(A0),A1
+	MOVE.L	A1,FMXDrLev
+	DIVU.L	#50,D1
+	MOVE.W	D1,FMXN
+	MOVE.W	D1,FMXNnom
+	SWAP	D1
+	CLR.W	D1
+	MOVE.L	D1,FMXNfix
+	CLR.L	FMXNacc
+	ENDC
+	IFD	AHI
+FMXIn48x:
+	ENDC
 	MOVE.L	#FMXVol,FMXVolP
 	MOVEQ	#1,D0
 	MOVE.L	D0,FMXNoise
@@ -167,6 +224,14 @@ FMXInCh:
 FMXInLv:
 	CLR.L	(A0)+
 	DBF	D0,FMXInLv
+	IFD	SCCMIX
+	LEA	SccPhase,A0		; (SCCMIX) SCC voices from phase 0.
+	CLR.L	(A0)+
+	CLR.L	(A0)+
+	CLR.L	(A0)+
+	CLR.L	(A0)+
+	CLR.L	(A0)
+	ENDC
 	SF	FMXSync
 	MOVE.W	#-1,FMXBeam		; (no R#9 50/60 Hz seen yet: the first one
 					; resyncs; 0 is NTSC, which the BIOS sets)
@@ -256,6 +321,17 @@ FMXSN4:	BSR.S	FMXVLin			; (past line 4: the VBlank counted)
 	BHI.S	FMXSN5
 	MOVE.W	#262,D0
 FMXSN5:	MOVE.W	D0,FMXLines
+	IFD	W60LOG
+	ST	W60Rs			; (debug) a resync, for the frame-end log
+	ENDC
+	IFD	MIX48
+	IFD	AHI
+	TST.B	FMX48On			; (AHI: while AHI is open)
+	BNE	FMXSN48
+	ELSE
+	BRA	FMXSN48			; (MIX48: N from the rate)
+	ENDC
+	ENDC
 	TST.B	FMXFast
 	BNE.S	FMXSN6
 	MULU.W	#227,D0			; Period 313: lines * 227 / 313.
@@ -276,6 +352,40 @@ FMXVL1:	MOVE.W	D0,D3			; false wrap, so PAL measured as NTSC (203
 	CMP.W	D3,D0
 	BNE.S	FMXVL1
 	RTS
+	IFD	MIX48
+FMXSN48:				; (MIX48) N = rate x the frame's time,
+	BSR	FMXFrCC			; 16.16: rate * the frame in colour clocks
+	MULU.L	FMXRate,D0		; << 16 / the PAL colour clock (3546895
+	MOVE.L	D0,D1			; Hz); 961.5 at 48 kHz on a PAL frame,
+					; 806.6 on an NTSC one.
+	CLR.W	D1
+	SWAP	D1
+	MOVE.L	D0,D2
+	SWAP	D2
+	CLR.W	D2
+	DIVU.L	#3546895,D1:D2
+	MOVE.L	D2,FMXNfix
+	CLR.L	FMXNacc
+	SWAP	D2
+	MOVE.W	D2,FMXNnom
+	MOVE.W	D2,FMXN
+	IFD	AHI
+	JSR	AhiSetFr		; (AHI) the frame to SaSetFrame
+	ENDC
+	BRA	FMXSetQ
+; D0.w = lines (313 PAL, 262 NTSC) -> D0.l = the frame in PAL colour clocks:
+; PAL lines are 227, NTSC lines 227 and 228 in turn (BEAMCON0 PAL clear on a
+; PAL machine: the crystal stays), 227.5 on average: 71051 and 59605.
+FMXFrCC:
+	AND.L	#$FFFF,D0
+	CMP.W	#262,D0
+	BNE.S	FMXFrC1
+	MULU.W	#455,D0
+	LSR.L	#1,D0
+	RTS
+FMXFrC1:MULU.W	#227,D0
+	RTS
+	ENDC
 
 ; -------------------------------------> AUD3 interrupt (level 4): Paula has
 ; just taken the block queued last time (its pointer and length) and plays
@@ -331,11 +441,40 @@ FMXFrame:
 	LEA	Tabla7C,A3
 
 	TST.B	FMXSync			; First frame: (re)start channel 3.
+	IFD	MIX48
+	IFD	AHI
+	BEQ.S	FMXFrRs			; (AHI: as MIX48 while AHI is open, else
+	TST.B	FMX48On			; Paula's test)
+	BNE	FMXFrSy
+	BTST	#2,$DFF01C
+	BNE	FMXFrSy
+	ELSE
+	BNE	FMXFrSy			; (MIX48: DATOSINIT or R#9 resync only)
+	ENDC
+	ELSE
 	BEQ.S	FMXFrRs
 	BTST	#2,$DFF01C		; (AUD3 interrupt off since: back from
 	BNE	FMXFrSy			; the menu or Workbench mode: restart)
+	ENDC
 FMXFrRs:
 	BSR	FMXSetN			; (nominal N for this frame length)
+	IFD	MIX48
+	IFD	AHI
+	TST.B	FMX48On
+	BEQ	FMXFrPa
+	ENDC
+	MOVE.W	#$0008,D0		; (MIX48) Paula silent: the FM channel
+	TST.B	FMXMixOn		; off, or all four with the mix (Classic
+	BEQ.S	FMXFr48			; keeps the PSG on 0-2), and no AUD3
+	MOVEQ	#$000F,D0		; interrupt.
+FMXFr48:MOVE.W	D0,$DFF096
+	MOVE.W	#$0400,$DFF09A
+	MOVE.W	#$0400,$DFF09C
+	BRA	FMXFrSt
+	ENDC
+	IFD	AHI
+FMXFrPa:
+	ENDC
 	MOVE.W	#$0008,$DFF096
 	MOVE.W	#$0400,$DFF09A		; AUD3 interrupt off while setting up.
 	LEA	FMXBuf,A0		; Silence in the whole ring.
@@ -365,6 +504,7 @@ FMXFrR1:
 	MOVE.W	#$800F,D0
 FMXFrR2:MOVE.W	D0,$DFF096		; Paula takes block 0 and asks (AUD3)
 	MOVE.W	#$8400,$DFF09A		; for the next at once.
+FMXFrSt:
 	MOVE.W	FMXVbl,FMXVbl0
 	ST	FMXSync
 	IFD	FMXREC
@@ -378,6 +518,47 @@ FMXRcI:	MOVE.L	(A0)+,(A1)+
 	DBF	D0,FMXRcI
 	ENDC
 FMXFrSy:
+	IFD	AHI
+	TST.B	FMX48On			; (AHI) Paula's N, or SaFrame's, or the
+	BEQ	FMXFrPN			; nominal with the block dropped (no Amiga
+	TST.B	AhiPlay			; frame since the last: Turbo).
+	BEQ.S	FMXFrAn
+	JSR	AhiFrN
+	TST.W	D1
+	BEQ.S	FMXFrAn
+	BPL	FMXFrN3
+	JSR	AhiFall			; AHI gave up: Paula from this frame on.
+	BRA	FMXFrRs
+FMXFrAn:
+	ENDC
+	IFD	MIX48			; (MIX48) N: the nominal, its fraction
+	MOVE.L	FMXNacc,D1		; carried (AHI's fill control will move
+	ADD.L	FMXNfix,D1		; it up to 2 a frame: any N to FMXMAXN).
+	MOVEQ	#0,D0
+	MOVE.W	D1,D0
+	MOVE.L	D0,FMXNacc
+	SWAP	D1
+	IFD	MIX48JIT		; (check build) N moved -2..+2 in turn,
+	MOVE.W	FMXJit,D0		; as AHI's control may.
+	ADDQ.W	#1,D0
+	CMP.W	#5,D0
+	BCS.S	FMXFrJ1
+	MOVEQ	#0,D0
+FMXFrJ1:MOVE.W	D0,FMXJit
+	SUBQ.W	#2,D0
+	ADD.W	D0,D1
+	ENDC
+	CMP.W	#FMXMAXN,D1
+	BLS.S	FMXFrN3
+	MOVE.W	#FMXMAXN,D1
+	IFD	AHI
+	BRA	FMXFrN3
+	ENDC
+	ENDC
+	IFNE	MXPA
+	IFD	AHI
+FMXFrPN:
+	ENDC
 	MOVE.W	FMXWrite,D0		; This frame's N from the ring's fill:
 	SUB.W	FMXQueued,D0		; blocks written and not yet handed to
 	SUBQ.W	#1,D0			; Paula. Fewer than 2: 2 samples more,
@@ -389,9 +570,12 @@ FMXFrSy:
 	ADDQ.W	#2,D1			; (BigMig, PiStorm). Pitch is the step
 	BRA.S	FMXFrN3			; per sample: unchanged.
 FMXFrN1:SUBQ.W	#2,D1
+	ENDC
 FMXFrN3:
 	IFD	FMXREC
+	IFND	MIX48			; (MIX48: N is in the recording)
 	MOVE.W	FMXNnom,D1		; (check build) a fixed N, for fmx_check.py.
+	ENDC
 	ENDC
 	CMP.W	FMXN,D1
 	BEQ.S	FMXFrN4
@@ -427,6 +611,10 @@ FMXFrC2:
 FMXFrNh:
 	TST.B	FMXPsg			; (5.4) Sound PSG through the mix: no FM.
 	BNE	FMXChHd
+	IFD	SCCMIX
+	TST.B	FMXOn			; (SCCMIX) SCC with the Sound mix: no
+	BEQ	FMXChHd			; MSX-Music, the FM voices stay off.
+	ENDC
 	MOVE.W	#9,FMXChans
 	BTST	#5,$E(A3)		; (5.4) Rhythm mode: channels 7-9 are the
 	BNE.S	FMXFrRy			; drums' on the chip, never instruments.
@@ -447,12 +635,48 @@ FMXFrMl:
 
 	MOVE.L	FMXPm,D0		; (5.4) the vibrato LFO: this frame's
 	MOVE.L	D0,D1			; phase, then on by the frame's length.
+	IFD	AHI
+	TST.B	FMX48On
+	BEQ	FMXAv1P
+	ENDC
+	IFD	MIX48
+	ROL.L	#8,D1			; (MIX48: phase x 2^24, the rate's factor)
+	IFD	AHI
+	BRA	FMXAv1E
+	ENDC
+	ENDC
+	IFNE	MXPA
+	IFD	AHI
+FMXAv1P:
+	ENDC
 	SWAP	D1
+	ENDC
+	IFD	AHI
+FMXAv1E:
+	ENDC
 	AND.W	#7,D1
 	MOVE.W	D1,FMXPmPh
 	MOVEQ	#0,D1
 	MOVE.W	FMXN,D1
+	IFD	AHI
+	TST.B	FMX48On
+	BEQ	FMXAv2P
+	ENDC
+	IFD	MIX48
+	MULU.L	FMXPmK,D1
+	IFD	AHI
+	BRA	FMXAv2E
+	ENDC
+	ENDC
+	IFNE	MXPA
+	IFD	AHI
+FMXAv2P:
+	ENDC
 	MULU.L	#FMX_PMK,D1
+	ENDC
+	IFD	AHI
+FMXAv2E:
+	ENDC
 	ADD.L	D1,D0
 	MOVE.L	D0,FMXPm
 	BSR	FMXSelect		; FMXSel: the voices mixed this frame.
@@ -582,6 +806,56 @@ FMXChTk:
 	BNE.S	FMXChOt
 	MOVE.L	A0,A1
 FMXChOt:
+	IFD	AHI
+	TST.B	FMX48On
+	BEQ	FMXAchP
+	ENDC
+	IFD	MIX48
+	MOVEQ	#0,D1			; (MIX48) Phase step at FMXRate (K with
+	MOVE.W	FMXFn,D1		; 8 more fraction bits), rounded:
+	MULU.L	D3,D1			; ((fnum*g*K) >> (11-block) + 1) >> 1.
+	MULU.L	FMXK,D1
+	MOVEQ	#11,D0
+	SUB.W	FMXBlk,D0
+	LSR.L	D0,D1
+	ADDQ.L	#1,D1
+	LSR.L	#1,D1
+	MOVE.L	D1,D0			; The table's level from the plain step
+	MOVEQ	#0,D2			; (an octave less while a sample steps
+FMXCh4L:CMP.L	#FMX_LVSTEP,D0		; over an entry), then the vibrato.
+	BLS.S	FMXCh4D
+	ADDQ.W	#1,D2
+	LSR.L	#1,D0
+	CMP.W	#FMX_LVMAX,D2
+	BNE.S	FMXCh4L
+FMXCh4D:MOVE.W	D2,FMXLvl
+	BTST	#6,1(A4)
+	IFD	AHI
+	BEQ	FMXChS1			; (AHI: Paula's step code follows)
+	ELSE
+	BEQ.S	FMXChS1
+	ENDC
+	MOVE.W	FMXFn,D0		; step += ((delta << block) * g * K) >> 13
+	LSR.W	#3,D0
+	AND.W	#$38,D0
+	ADD.W	FMXPmPh,D0
+	MOVE.B	FMX_PMTAB(A5,D0.W),D0
+	EXTB.L	D0
+	MOVE.W	FMXBlk,D2
+	ASL.L	D2,D0
+	MULS.L	D3,D0
+	MULS.L	FMXK,D0
+	MOVEQ	#13,D2
+	ASR.L	D2,D0
+	ADD.L	D0,D1
+	IFD	AHI
+	BRA	FMXAchE
+	ENDC
+	ENDC
+	IFNE	MXPA
+	IFD	AHI
+FMXAchP:
+	ENDC
 	MOVEQ	#0,D1			; Phase step (16.16, table entries):
 	MOVE.W	FMXFn,D1		; ((fnum << block) * g * K) >> 4.
 	MOVE.W	FMXBlk,D2
@@ -620,6 +894,10 @@ FMXChLd:
 	ADD.L	D0,D1
 FMXChPm:
 	LSR.L	#1,D1
+	ENDC
+	IFD	AHI
+FMXAchE:
+	ENDC
 FMXChS1:
 	MOVE.L	D1,FMXStep
 	MOVE.W	D1,D3			; D3 = fraction step,
@@ -658,9 +936,51 @@ FMXChNr:
 	BEQ.S	FMXChHd
 	BSR	FMXDown			; (5.4) 2x mix -> FMXMix.
 FMXChHd:
+	IFD	SCCMIX
+	TST.B	SFXCHIP			; (SCCMIX) the SCC's five voices into
+	BEQ.S	FMXScc0			; the mix (FMXREC's FM column, MIX48, has
+	BSR	SccMixFrame		; them: no FM in SCC mode).
+FMXScc0:
+	ENDC
+	IFD	MIX48
+	IFD	FMXREC			; (MIX48 check build) N, then the FM mix
+	MOVE.L	FMXRecOP,A0		; words (before the PCM and the PSG).
+	MOVE.W	FMXN,D1
+	LEA	2(A0,D1.W*2),A1
+	CMP.L	#FMXRecOEnd,A1
+	BHI.S	FMXRc48
+	MOVE.W	D1,(A0)+
+	LEA	FMXMix,A1
+	SUBQ.W	#1,D1
+FMXRc4L:MOVE.W	(A1)+,(A0)+
+	DBF	D1,FMXRc4L
+	MOVE.L	A0,FMXRecOP
+FMXRc48:
+	ENDC
+	ENDC
 
 	IFD	TURBOR
 	BSR	PcmFrame		; (turbo R) the PCM into the mix.
+	ENDC
+	IFD	MIX48			; (MIX48) No Paula: the PSG and the
+	IFD	AHI
+	TST.B	FMX48On
+	BEQ	FMXOuPa
+	ENDC
+	TST.B	FMXMixOn		; mix's output words (PsxFrame), or
+	BEQ.S	FMXOu48			; nothing (Classic: the FM is dropped).
+	BSR	PsxFrame
+	IFD	AHI
+	JSR	AhiPut			; (AHI) the block, S16S, to SaPut
+	ENDC
+FMXOu48:
+	IFD	FMXREC
+	ADDQ.W	#1,FMXFrN
+	ENDC
+	BRA	FMXOuEnd
+	ENDC
+	IFD	AHI
+FMXOuPa:
 	ENDC
 	TST.B	FMXMixOn		; (4.7) Sound mix: the PSG in software
 	BEQ.S	FMXOuCl			; and the 14-bit mix out (PsxFrame).
@@ -853,6 +1173,166 @@ FMXAgU:	CMP.W	#4,D3
 FMXAgZ:	CLR.W	FMXAgcN
 FMXAgR:	RTS
 
+	IFD	SCCMIX
+; -------------------------------------> (SCCMIX) The SCC's five voices into
+; FMXMix, once a frame: tools/scc_synth.py (Scc.setup, Scc.frame) step for
+; step. The registers as the game left them in the SCC page (writes go
+; straight into memory, so no write timing; TocaSCC reads them the same way).
+; Per voice a 32-word table, (((wave * vol) >> 4) * SCC_GAIN) >> 4 in mix
+; units, and the phase step K / (P+1): a 32-bit phase whose top 5 bits are
+; the wave position. K / (P+1) in two 32/32 divisions (the 68060 has no 64-bit
+; DIVU.L). Silent: enable bit clear, volume 0, P <= 8 (openMSX: no step) or a
+; step of 2^31 or more (a tone at or past Nyquist). Voice 5 plays wave 4 on
+; the SCC, its own on the SCC+. Called from FMXFrame (registers free; A5
+; kept). Uses D0-D7, A0-A4, A6.
+SCC_GAIN=385		; scc_synth.GAIN: SCC volume 9000 against the PSG's 21000
+SCC_KH227=469175	; scc_synth.step_k(227): >> 16, & $FFFF
+SCC_KL227=31239
+SCC_KH313=646924	; scc_synth.step_k(313)
+SCC_KL313=50869
+	CNOP	0,4
+SccMixFrame:
+	LEA	SCCKO+$1800,A0		; A0 = waves, A1 = periods, volumes and
+	LEA	$80(A0),A1		; enable (SCC 9800h, SCC+ B800h).
+	CMP.B	#2,SFXCHIP
+	BNE.S	SccMF0
+	LEA	SCCKO+$3800,A0
+	LEA	$A0(A0),A1
+SccMF0:
+	IFD	PSXREC
+	MOVE.L	SccRecP,A2		; (check build) frame, N, the phases and
+	MOVE.L	A2,D0			; the registers (200 bytes a frame).
+	BNE.S	SccRc0
+	LEA	SccRec,A2
+SccRc0:	CMP.L	#SccRecEnd-200,A2
+	BHI.S	SccRc2
+	MOVE.W	FMXFrN,(A2)+
+	MOVE.W	FMXN,(A2)+
+	LEA	SccPhase,A3
+	MOVEQ	#5-1,D0
+SccRc1:	MOVE.L	(A3)+,(A2)+
+	DBF	D0,SccRc1
+	MOVE.L	A0,A3
+	MOVE.W	#176-1,D0
+SccRc3:	MOVE.B	(A3)+,(A2)+
+	DBF	D0,SccRc3
+	MOVE.L	A2,SccRecP
+SccRc2:
+	ENDC
+	IFD	MIX48
+	IFD	AHI
+	TST.B	FMX48On			; (AHI: while AHI is open)
+	BEQ	SccMFP
+	ENDC
+	MOVE.L	SccKH,D6		; (MIX48) D6:D5 = K for the rate (SccKRate).
+	MOVE.L	SccKL,D5
+	IFD	AHI
+	BRA	SccMF1
+	ENDC
+	ENDC
+	IFNE	MXPA
+	IFD	AHI
+SccMFP:
+	ENDC
+	MOVE.L	#SCC_KH227,D6		; D6:D5 = K for the Paula period.
+	MOVE.L	#SCC_KL227,D5
+	CMP.W	#227,FMXPer
+	BEQ.S	SccMF1
+	MOVE.L	#SCC_KH313,D6
+	MOVE.L	#SCC_KL313,D5
+	ENDC
+SccMF1:	LEA	SccPhase,A2
+	LEA	SccTab,A4
+	MOVEQ	#0,D7			; D7 = voice (0-4)
+SccMFV:	BTST	D7,$F(A1)		; Enabled,
+	BEQ	SccMFN
+	MOVEQ	#15,D4			; volume,
+	AND.B	$A(A1,D7.W),D4
+	BEQ	SccMFN
+	MOVEQ	#15,D0			; period over 8.
+	AND.B	1(A1,D7.W*2),D0
+	LSL.W	#8,D0
+	MOVE.B	(A1,D7.W*2),D0
+	CMP.W	#8,D0
+	BLS	SccMFN
+	ADDQ.L	#1,D0			; D0 = P+1
+	MOVE.L	D6,D2			; Step: K's high part / (P+1),
+	DIVUL.L	D0,D1:D2
+	CMP.L	#$8000,D2		; (2^31 or more: silent)
+	BCC	SccMFN
+	SWAP	D1			; then (the rest << 16 + K's low part)
+	MOVE.W	D5,D1			; / (P+1).
+	DIVUL.L	D0,D3:D1
+	SWAP	D2
+	CLR.W	D2
+	ADD.L	D1,D2			; D2 = step
+	MOVE.W	D7,D0			; The table: the voice's wave (voice 5
+	CMP.W	#4,D0			; on the SCC: wave 4) x volume x gain.
+	BNE.S	SccMF2
+	CMP.B	#2,SFXCHIP
+	BEQ.S	SccMF2
+	MOVEQ	#3,D0
+SccMF2:	LSL.W	#5,D0
+	LEA	(A0,D0.W),A3
+	MOVE.L	A4,A6
+	MOVEQ	#32-1,D3
+SccMFT:	MOVE.B	(A3)+,D0
+	EXT.W	D0
+	MULS.W	D4,D0
+	ASR.W	#4,D0
+	MULS.W	#SCC_GAIN,D0
+	ASR.L	#4,D0
+	MOVE.W	D0,(A6)+
+	DBF	D3,SccMFT
+	MOVE.L	(A2,D7.W*4),D1		; The samples: phase += step, add the
+	LEA	FMXMix,A6		; table's entry at its top 5 bits.
+	MOVE.W	FMXN,D3
+	SUBQ.W	#1,D3
+SccMFL:	ADD.L	D2,D1
+	MOVE.L	D1,D0
+	ROL.L	#5,D0
+	AND.W	#31,D0
+	MOVE.W	(A4,D0.W*2),D4
+	ADD.W	D4,(A6)+
+	DBF	D3,SccMFL
+	MOVE.L	D1,(A2,D7.W*4)
+SccMFN:	LEA	64(A4),A4
+	ADDQ.W	#1,D7
+	CMP.W	#5,D7
+	BNE	SccMFV
+	RTS
+	IFD	MIX48
+; (SCCMIX, MIX48) K for the rate: 2^27 x 3579545 / rate, rounded half up
+; (scc_synth.step_k_rate), as SccKH = K >> 16 and SccKL = K & $FFFF (about
+; 1.0e10 at 48 kHz: 152727, 16602). Three 32/32 divisions, the remainder
+; taking 16 then 11 more bits (rate < 65536). FMXInit, D1 = rate, D2 =
+; rate / 2. Uses D0, D3-D4.
+SCC_Z80=3579545
+SccKRate:
+	MOVE.L	#SCC_Z80,D0		; q1 = Z80 / rate, r1
+	DIVUL.L	D1,D3:D0
+	SWAP	D3			; q2 = (r1 << 16) / rate, r2
+	CLR.W	D3
+	DIVUL.L	D1,D4:D3
+	LSL.L	#8,D4			; q3 = ((r2 << 11) + rate / 2) / rate
+	LSL.L	#3,D4
+	ADD.L	D2,D4
+	DIVU.L	D1,D4
+	LSL.L	#8,D3			; K's low 27 bits (and a carry):
+	LSL.L	#3,D3			; (q2 << 11) + q3
+	ADD.L	D4,D3
+	LSL.L	#8,D0			; SccKH = (q1 << 11) + that >> 16
+	LSL.L	#3,D0
+	MOVE.L	D3,D4
+	CLR.W	D4
+	SWAP	D4
+	ADD.L	D4,D0
+	MOVE.L	D0,SccKH
+	AND.L	#$FFFF,D3		; SccKL = its low 16 bits
+	MOVE.L	D3,SccKL
+	RTS
+	ENDC
+	ENDC
 ; -------------------------------------> The voices to mix (FMXSel, bit per
 ; channel). All of them, or (FMXMaxV < 9, 'PSG+FM lite') the FMXMaxV loudest
 ; by last frame's gain index, a key-on this frame counting as loudest.
@@ -1598,6 +2078,26 @@ FMXDcF:	MOVE.W	D1,FMXFn
 FMXDrStep:
 	MOVEQ	#0,D1
 	MOVE.W	FMXFn,D1
+	IFD	AHI
+	TST.B	FMX48On
+	BEQ	FMXAdsP
+	ENDC
+	IFD	MIX48
+	MULU.L	D3,D1			; (MIX48: as FMXChOt)
+	MULU.L	FMXK,D1
+	MOVEQ	#11,D2
+	SUB.W	FMXBlk,D2
+	LSR.L	D2,D1
+	ADDQ.L	#1,D1
+	LSR.L	#1,D1
+	IFD	AHI
+	BRA	FMXAdsE
+	ENDC
+	ENDC
+	IFNE	MXPA
+	IFD	AHI
+FMXAdsP:
+	ENDC
 	MOVE.W	FMXBlk,D2
 	LSL.L	D2,D1
 	MULU.L	D3,D1
@@ -1606,6 +2106,10 @@ FMXDrStep:
 	TST.B	FMXHQ
 	BEQ.S	FMXDsN
 	LSR.L	#1,D1
+	ENDC
+	IFD	AHI
+FMXAdsE:
+	ENDC
 FMXDsN:	MOVE.L	D1,FMXStep
 	MOVE.W	D1,D3
 	MOVE.L	D1,D6
@@ -1632,7 +2136,25 @@ FMXBdHit:
 	MOVE.B	$26(A3),D0
 	AND.W	#$F,D0
 	LSR.W	#2,D0
+	IFD	AHI
+	TST.B	FMX48On
+	BEQ	FMXAb1P
+	ENDC
+	IFD	MIX48
+	MULU.W	#FMX_BDHITN,D0		; (MIX48: the rate's row length)
+	IFD	AHI
+	BRA	FMXAb1E
+	ENDC
+	ENDC
+	IFNE	MXPA
+	IFD	AHI
+FMXAb1P:
+	ENDC
 	LSL.W	#5,D0
+	ENDC
+	IFD	AHI
+FMXAb1E:
+	ENDC
 	MOVE.L	FMXBdRow,A4
 	ADDA.W	D0,A4
 	MOVE.L	A5,A2
@@ -1643,7 +2165,25 @@ FMXBdHit:
 	LEA	FMXMix2,A6
 FMXBh1:	MOVEQ	#0,D2
 	MOVEQ	#0,D4
+	IFD	AHI
+	TST.B	FMX48On
+	BEQ	FMXAb2P
+	ENDC
+	IFD	MIX48
+	MOVE.W	#FMX_BDHITN-1,FMXQ
+	IFD	AHI
+	BRA	FMXAb2E
+	ENDC
+	ENDC
+	IFNE	MXPA
+	IFD	AHI
+FMXAb2P:
+	ENDC
 	MOVE.W	#32-1,FMXQ
+	ENDC
+	IFD	AHI
+FMXAb2E:
+	ENDC
 FMXBhL:	ADD.W	D3,D2
 	ADDX.B	D6,D4
 	MOVEQ	#0,D1

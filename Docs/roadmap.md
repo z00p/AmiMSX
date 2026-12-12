@@ -2,6 +2,10 @@
 
 What is planned after 4.9. Plans, not promises: the order can change, and this file is updated with each release. Details of each problem are in `open_issues.md`; finished work moves to `CHANGES_4.x.md`.
 
+## Shipped in 6.0
+
+AHI sound output on RTG with a 68040/68060 (Paula by default). Sound Mix Mono/Stereo with the SCC: all five SCC voices in software, in tune, with the PSG. MSX2 with Japanese Machine (60 Hz) runs at 60 Hz. Zanac EX title after a game over. See `CHANGES_4.x.md`.
+
 ## Shipped in 5.9
 
 MSX turbo R out of beta. V9958: a YJK picture starts 4 dots right of the R#18 position (AGA and RTG); Criterion's planet band on AGA. See `CHANGES_4.x.md`.
@@ -68,6 +72,7 @@ The machine per game (MSX2, MSX2+ and turbo R games, ROMs and disks, File Hunter
 
 ## Next
 
+- **AHI on the AGA screen:** in 6.0 AHI works on the RTG screen only; the AGA screen is next (users have asked for it).
 - **FM leftovers:** tremolo (the AM flag) is not played; 5.4's cleaner FM (2x mix, tables per pitch, vibrato) runs on 68040/68060 with Smooth display only, so a 68030, a BigMig or Smooth display off keep the fold-back on bright high notes.
 - **Sound coverage:** first a measured survey (every test title against openMSX), then the gaps that matter most: FM accuracy, MSX-AUDIO (Y8950), PSG/SCC details. Moonsound: see below.
 
