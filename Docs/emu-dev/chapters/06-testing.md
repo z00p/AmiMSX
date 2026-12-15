@@ -817,6 +817,19 @@ The pattern itself pointed at the cause: one byte in every 8 set to `$FF` is a b
 
 **Look up.** Commits 37cbece, fd33808; `MemCheckInit`, test switches `CodeCheck`, `AutoMenu`, `MenuAuto`; notes `docs/agent_notes/crash.md`.
 
+### A rig that runs late hides what an on-time machine shows
+
+**Problem.** AmiMSX 6.1 Test3 passed every WinUAE check (68030/50 and 68040 JIT at 60 Hz, smoke regression 15 of 15 unchanged) and then jittered badly on the tester's PiStorm (Lilly's Saga, AGA).
+
+**Why.** Both WinUAE rigs were mostly *late*: the emulator finished a frame's work after the Amiga frame it was meant for had started, so the render began below line 0. The PiStorm keeps up, so its render starts at the frame tick in the bottom border. The bug only bit in on-time frames, which the rigs hardly ever produced. Still grabs could not have shown it either: the fault was a picture a frame out of step, not a wrong picture.
+
+**What worked.** A rig that keeps up like the PiStorm: 68040 JIT at PAL (313 lines) with the sound off. Of its frames 89% were on time (2,375 of 2,678), and the jitter showed on every coarse-scroll frame (22.7% of scrolling frames), against 5.1% on the late 60 Hz JIT rig. A per-Amiga-frame log of when each part of the picture changed was the measure; the window grabs were only a cross-check.
+
+- Before calling a display fix done, count how many frames on the test rig were late and how many on time, and test both kinds.
+- If the target machine keeps up, find a rig setting that keeps up too (PAL, fewer features on) rather than trusting a faster-looking rig.
+
+**Look up.** Chapter 02, "Scroll, edge sprites and tiles must change on the same Amiga frame"; notes `lilly-border/notes.md`.
+
 ## Bisecting a hang with variant builds
 
 ### Reordering a frame loop moves calls before a register reload
@@ -909,6 +922,84 @@ Two more checks cover versions and hosts. A state from the previous release must
 
 **Look up.** `tools/savestate/check.sh`, `mutate.py`; `tools/lag18/ss_check.sh`, `ss_compat.sh`, `uae_test.py`; notes `Docs/agent_notes/lag18.md`, "Save states".
 
+### Save and load from the menu: stay in the menu
+
+*AmiPCEngine, then AmiC64.* The same complaint came up twice, from the same tester, on two emulators. Save state and Load state were items in the menu, and picking one closed the menu and went back to the game. The state was saved or loaded there, in play, with only a brief on-screen message. It looked odd: the player had asked the menu to do something, and the menu vanished before saying whether it had worked.
+
+**Problem.** AmiPCEngine 3.x development (24 November 2026): a load from the States menu started the game at once. AmiC64 1.0 RC1 (15 December 2026): Save state and Load state from the Project menu closed the menu and showed the game picture, and the state was saved or loaded once the game was running again. The tester's video shows the game screen coming back, with nothing to say a state had been loaded.
+
+**Before** (`src/amic64/amic64_ui.c`, AmiC64 1.0 RC1):
+
+    if (action == SYS_MENU_SAVESTATE || action == SYS_MENU_LOADSTATE) {
+        state_action = action;           /* done once the game goes on (a CPU trap) */
+    }
+    ...
+    amic64_host_resume();                /* the game screen back */
+    Sys_MenuClose();
+    if (state_action) amic64_state_request(m->state_slot, state_action == SYS_MENU_LOADSTATE);
+
+*Source: AmiC64 1.0 RC1, src/amic64/amic64_ui.c (GPL-2.0)*
+
+**After** (`src/amic64/amic64_ui.c`, commit fd221b8):
+
+    if ((action == SYS_MENU_SAVESTATE || action == SYS_MENU_LOADSTATE) && started) {
+        ...
+        state_menu = 1;                  /* the menu stays up; back once the trap has run */
+        amic64_hold_display = 1;         /* the game screen stays shut */
+        amic64_state_request(m->state_slot, action == SYS_MENU_LOADSTATE);
+        return;                          /* no resume, no Sys_MenuClose */
+    }
+
+    /* in the state trap */
+    if (state_menu == 1) { say("State 1 loaded. Continue plays it from there."); state_menu = 2; }
+
+    /* at the next frame start, with no game screen open */
+    if (amic64_hold_display && amic64_ui_state_back()) amic64_menu_run();
+
+*Source: AmiC64, src/amic64/amic64_ui.c and amic64_host.c (GPL-2.0)*
+
+**Why.** A menu item is a request to the menu, so its answer belongs in the menu: the status line says what happened, and the player decides when to play. The save or load itself may still need the machine to run for a moment. VICE saves and loads only from a CPU trap, between two whole instructions, so AmiC64 lets the C64 run on with its screen and sound shut until the trap has fired, then opens the menu again with the result. If the trap never comes (half a second), the menu says the state was not saved or loaded. AmiPCEngine solved it the other way: a checked state waits (`StPend`) until Continue starts it, and Power ON, Insert or Eject drop it. Either way, never go back to the game screen as a side effect of a menu action.
+
+**Evidence.** AmiPCEngine: a menu round trip on the A1200 gave "State 1 saved", "No state in slot 4", "State file is damaged!", "Not this game's state!" and "State 1 loaded" in the menu, each without leaving it. AmiC64: built and staged for the tester; the A1200 run is still to come.
+
+**Look up.** AmiPCEngine `src/States.asm` (`StPend`, `StResume`), notes `docs/agent_notes/savestate.md`, "Stage 1 built". AmiC64 commit fd221b8, `amic64_ui_state_back`, `amic64_hold_display`.
+
+### A slot list that broke only for long file names
+
+*AmiPCEngine 3.2.*
+
+**Problem.** AmiPCEngine 3.1 on the A1200 (December 2026): with Gradius II inserted, the States menu showed slots 1 and 3 as used although they had no files, and a new save into slot 2 never appeared. Other test games were fine, and the saved state files themselves were correct.
+
+**Before** (`src/States.asm`, AmiPCEngine 3.1):
+
+    StSlotMask:                     ; D2 = one bit for each slot with a file
+            MOVEQ   #0,D2
+            ...
+    .lp:    BSR     StMkName        ; this slot's file name
+            ...
+            BSET    D0,D2           ; the slot has a file
+
+    StMkName:
+            MOVEM.L D1/A0-A2,-(SP)
+            JSR     BramMkName      ; a name over 26 characters is shortened with a hash made in D2
+            ...
+            MOVEM.L (SP)+,D1/A0-A2
+
+**After** (commit 7e67500):
+
+    StMkName:
+            MOVEM.L D1-D2/A0-A2,-(SP)
+            ...
+            MOVEM.L (SP)+,D1-D2/A0-A2
+
+*Source: AmiPCEngine 3.1 and 3.2, src/States.asm (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission).*
+
+**Why.** The slot list keeps its bits in D2 and asks StMkName for each slot's file name. StMkName calls the backup RAM name routine, which shortens a name longer than 26 characters (not counting the extension) by replacing its end with a hash, worked out in D2. A short name never reaches that code, so D2 survived and every test game with a short name looked right. "008 Gradius II - Gofer no Yabou.cue" has a 31-character stem: each call left the hash in D2 and the slot bits were lost. The bug had been there since save states arrived in 3.0. The fix belongs in the routine that broke its promise: StMkName now saves D2 too, and its comment lists the registers it keeps. Test file handling with the longest real names in the collection, not only the ones the test set happens to use.
+
+**Evidence.** The first guess, written into a source comment, was that the CD's audio had filled the PiStorm's RAM; the A1200 had 1.9 GB free. A test build (`StDiag=1`) wrote each step of the menu rebuild to `PROGDIR:stdiag.txt`. The tester ran it once, and the log showed the slot mask as `00064105` (the hash) where it should have held only the slot bits. With the fix the tester saw the slots saved earlier before Power ON, and a save into slot 1 showed in the menu at once.
+
+**Look up.** AmiPCEngine commits 7e67500 (the fix) and ad1b626 (the `StDiag` build).
+
 ## Before calling it a bug, check what the game does (AmiMSX turbo R)
 
 After the turbo R games were checked on the A1200, six things in photos and captures looked like emulator faults. One was real (Criterion's band was 4 dots out: see chapter 02). The others were the games themselves. Each was settled the same way: run the same moment in the reference emulator and compare, before touching the emulator.
@@ -920,6 +1011,7 @@ After the turbo R games were checked on the A1200, six things in photos and capt
 | F-Nano 2: the course card before a race is black | The course is chosen at random, and the warp sequence has black frames | openMSX shots at the same times |
 | Criterion: the planet band slides sideways | The game rotates the planet: R#26/R#27 move it one dot every 8 frames, a full turn in about 34 s | openMSX register log (the jump back every 32 dots was ours, and was fixed) |
 | MSX Legends: the mouse in port B drifts | Every 65 frames the game rescans both ports with interrupts on between write and read. Its own frame interrupt can land inside the scan and point it at the wrong port | Logs of the game's port reads; the result hangs on about 68 Z80 cycles, finer than an emulator that takes interrupts at line ends can match |
+| YokoXevi: the title's colours look wrong, and the logo is faint and flickers on RTG | It sets its own palette once, at about 4.5 s. The logo is 12 sprites; with 4 sprites a line it draws the odd and even halves on alternate frames, so each frame shows half of it | A palette-write log (all 15 colours arrived); openMSX's per-frame sprite log in real time. The photo's "blue" sky was the game's lavender through the TV and camera |
 
 ### Hunt a rare frame with the reference emulator running in real time
 
@@ -939,6 +1031,34 @@ After the turbo R games were checked on the A1200, six things in photos and capt
 **Evidence.** Unthrottled runs: no late frame in any capture. Real time: 14 late frames of about 1,490 in 60 s, up to 36 lines late. The A1200 rate was much the same, so the verdict was "not a bug".
 
 **Look up.** AmiMSX turbo R notes, 4 Dec 2026.
+
+### A jitter that is the game, made worse by a 60 Hz output (Arnold)
+
+**Problem.** Puzzle Bobble (CPC Plus) on the A1200 PiStorm, RTG: the launcher's wheel and arrow jittered left and right while the player aimed.
+
+**Before.** It looked like a core fault, perhaps hardware sprites latched mid-frame.
+
+**After.** No change to Arnold. The same key script was run in Arnold's headless host and in CPCEC, logging a bitmap and the RAM every frame. The two compared frame for frame.
+
+**Why.** The game draws the launcher in software into the screen the beam is showing, with no double buffer. On the frame after every dial step the beam catches it erased, so the arrow is missing for one frame. The game's loop is not locked to the frame, so the steps come 3 or 4 frames apart. Several arrow pictures share one dial value and are kinked, so stepping through them looks like a wobble. The game uses no ASIC sprites at all. On top of that, the A1200's HDMI was running at 60 Hz, so one 50 Hz frame in five was shown twice, which made the uneven rhythm judder.
+
+**Evidence.** Dial bytes identical in both emulators, offset by one frame (each counts frames from a different start). The change masks of the launcher area were identical for 100 frames, then differed only by a one-frame drift in the loop phase. Blank-arrow frames: 159 of 640 in Arnold, 156 in CPCEC, each exactly one frame long. A pitfall on the way: CPCEC's full-speed switch (`-R`) skips video frames, so its bitmaps repeat five times and fake a five-frame blank. Run it at real speed (`-r0`), as with openMSX above.
+
+**Look up.** Arnold notes `Docs/agent_notes/pbjitter.md` (1 Dec 2026).
+
+### Under warp speed, compare at frame counts, not at seconds (AmiGameBoy)
+
+**Problem.** Arcade Classic No. 1 (Super Game Boy) showed a black screen in AmiGameBoy 2.5 on RTG. A bisect in the WinUAE rig blamed two 2.5 features: the big menu and scanlines.
+
+**Before.** The rig ran WinUAE at warp speed and took one grab at a fixed time, 20 to 22 seconds after start.
+
+**After.** Grabs at several frame counts, from the emulator's own frame counter, compared build against build.
+
+**Why.** At warp speed, wall-clock time says little about how far the guest has got. Start-up time changes from build to build, so a grab at 20 seconds landed before the intro in one build and after it in another. The "regression" was the timing. 2.4 showed the same black screen; the real cause was the transfer read above (chapter 02).
+
+**Evidence.** The bisect pointed at two features that had nothing to do with the fault. Paired runs of 2.5 with and without the fix, with Super Game Boy snapshots every 100 frames up to 2,400, were identical on 8 other SGB carts. Arcade Classic differed only from frame 1500, its title.
+
+**Look up.** AmiGameBoy `docs/sgb-log.md` (26 Nov 2026).
 
 ## Leave the rig as you found it
 
@@ -1007,6 +1127,18 @@ runs passed when re-run alone.
 
 **Look up.** AmiPCEngine `tools/perfbuild.py`, `perfrun.py`, `perfparse.py`, `perfgate.py`, `tools/perf_scenes.txt`,
 `perf/baseline/v2.6.csv` and `v2.7.csv`.
+
+### When a version adds fields to the result line, compare what both have
+
+**Problem.** The AmiPCEngine 3.2 regression against 3.1 (69 HuCard and CD games, AGA and RTG, in WinUAE) reported "same 0, different 69" on both screens.
+
+**Why.** 3.2 writes AHI status fields at the end of each result line (`ahi note=... err=... rate=...`), and the comparison script compared whole lines. Every line differed only in the new fields. A result where everything differs is nearly always the tool, so look at one line before reading anything into it.
+
+**After.** Split each line into fields, compare the fields the old version writes, and summarise the new fields on their own. Here all 138 lines said `ahi note=$07`, which means the sound went to Paula, as the regression builds intend.
+
+**Evidence.** On the shared fields: AGA 67 of 69 equal, the other two one vblank apart (host timing); RTG 67 equal, the other two differing only in free stack, a known batch noise. Frame counts and all picture and sound sums equal on every game.
+
+**Look up.** AmiPCEngine `build/rel32/` (results `rc32_aga.txt`, `rc32_rtg.txt`, private).
 
 ## What works and what doesn't
 

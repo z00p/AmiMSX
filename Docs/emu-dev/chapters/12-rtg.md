@@ -243,7 +243,7 @@ Blended in 32-bit is faster than in 16-bit even with twice the bytes: RGB565PC n
 
 ## Pacing on the E-clock, never on the RTG refresh
 
-*Since Arnold 1.7 this rule holds with Paula sound only. With HDMI sound, or no sound, Arnold times its frames to the HDMI refresh instead: see the next section.*
+*Since Arnold 1.7 this rule holds with Paula sound only. With HDMI sound, or no sound, Arnold times its frames to the HDMI refresh instead: see the next section. Since AmiGameBoy 2.8 and AmiMSX 6.1, takeover emulators on a 60 Hz HDMI display can also let the display set the frame rate: see "[Display pacing](#display-pacing-let-a-60-hz-hdmi-refresh-set-the-frame-rate-amigameboy-amimastergear-amimsx)" below. The rule below still holds on AGA, whenever a Paula sample stream runs on the E-clock, and whenever the display's rate is not the game's (a 50 Hz game, or a 50 Hz HDMI output with a 60 Hz game).*
 
 **Rule.** Time the emulation exactly as on the AGA path, on the E-clock through `timer.device` (`UNIT_WAITECLOCK`), 50 or 60 Hz switchable at any time with no jump. Never wait for the RTG flip or refresh: Paula and the E-clock stay the master clock and the display must not stall them. A 50 Hz game on a 60 Hz HDMI output shows one frame in five twice, as it does on any 60 Hz AGA display (chapter 04).
 
@@ -299,7 +299,8 @@ With Paula and no lock, 10 to 13 frames were lost per 45 s. The lock costs about
 *Arnold, AmiPCEngine and AmiMSX.* The old rule and the new lock are the same rule: pace the emulation on the clock that the sound runs on. If the sound drifts against the frames, it underruns or piles up. If the picture drifts against the output, a frame repeats now and then. The sound is heard at once, the repeated frame less so.
 
 - **Paula sound:** the chipset is the master clock. Arnold without HDMI sound paces on the E-clock. AmiPCEngine and AmiMSX take the machine over and pace on the Amiga's native vertical blank or a copper tick, which still runs under an RTG screen ("What AmiMSX did instead" below).
-- **HDMI sound:** the HDMI output is the master clock, so Arnold 1.7 locks to the HDMI blank (above). This needs a way to find that blank. Arnold uses the vertical blank task's pan pair, which needs the operating system, so a takeover emulator cannot use it.
+- **HDMI sound:** the HDMI output is the master clock, so Arnold 1.7 locks to the HDMI blank (above). This needs a way to find that blank. Arnold uses the vertical blank task's pan pair, which needs the operating system. A takeover emulator can't run that task, but it can measure the display with the OS alive before play, then let its own page flip's wait be the frame clock ("Display pacing" below).
+- **Sound that follows the frame:** the display can also be the master when the sound is made to its rate. AmiGameBoy 2.8 and AmiMSX 6.1 set the AHI block to one display refresh (800 samples at 48 kHz), and AmiGameBoy's Paula sound is register writes played as they come, with no sample stream to drift, so its music only runs 0.45% fast at 60.00 Hz.
 
 The cost of following Paula on a 50 Hz HDMI output is computed here, not measured. A PAL A1200 frame is 313 lines of 227 colour clocks, 20.032 ms (49.92 Hz). The measured 1080p50 period is 19.998 ms. That is 34 µs of drift a frame, so one HDMI refresh should show a picture twice about every 12 s, and the write point moves right through the scan-out in that time. Nobody has reported or filmed it yet in AmiPCEngine, so it is an expectation and not a result. Arnold's unlocked runs above lost more frames than this beat alone gives, because the spread of the emulation's work adds to it.
 
@@ -326,7 +327,7 @@ The cost of following Paula on a 50 Hz HDMI output is computed here, not measure
 - **Open the screen before the takeover, then never call the OS in play.** With the OS still running, the program opens the Picasso96 screen, locks its bitmap briefly and keeps the address. In play each MSX frame is written straight into that memory. There are no OS calls, no flips and no palette loads.
 - **A 16 or 32-bit screen with the emulator's own colour lookup** instead of an 8-bit CLUT. Palette changes during the frame come from the same line events the AGA copper list is built from, through our own lookup, so the palette-bank scheme planned above was not needed.
 - **Only the modes that have an RTG renderer.** RTG covers the common modes; the choice is made per frame (`RtgUse`), and a frame in any other mode is drawn on AGA as before. Players with both outputs connected (HDMI from the PiStorm, AGA through a scaler) see that frame on the AGA display.
-- **Pacing stays on the native chipset.** The AGA display still runs under an RTG screen, so the emulator keeps its copper-interrupt tick as the frame clock, at a fixed beam line of the native display (about line 193 on the PiStorm A1200 in RTG mode, line 258 on AGA). This is the takeover version of Arnold's rule above: the master clock is the Amiga's own, never the RTG refresh. The E-clock is not needed, because no task wait is involved.
+- **Pacing stays on the native chipset.** The AGA display still runs under an RTG screen, so the emulator keeps its copper-interrupt tick as the frame clock, at a fixed beam line of the native display (about line 193 on the PiStorm A1200 in RTG mode, line 258 on AGA). This is the takeover version of Arnold's rule above: the master clock is the Amiga's own, never the RTG refresh. The E-clock is not needed, because no task wait is involved. (AmiMSX 6.1 changes this for RTG with AHI on a 60 Hz display: "Display pacing" below.)
 - **One buffer, written as soon as the frame is emulated** (4.7, chapter 05). With no flip there is nothing to wait for. In the A/B by eye on the PiStorm's HDMI output, asked to look for tearing, the player did not report any.
 
 **Evidence.** PiStorm A1200, RTG over HDMI, the player's timing log (4.7 build): from the input read to the end of the drawing 50 beam lines median, 99th percentile 9 ms. At the median, the emulation and the drawing together take about a sixth of the frame. **Look up.** `AmiMSX_Rtg_v4.asm` (header and `RtgUse`); notes `Docs/agent_notes/v45_rtg.md`.
@@ -418,6 +419,448 @@ If a write falls inside the picture, the renderer undoes the logged writes (last
 **Evidence.** No late frame, and frames = vblanks in all 16 runs. So RTG speed on a PiStorm is not a limit: on this machine more tuning would not add a frame. A 68030 is the limit. The sweep turned a policy into a figure before any tuning job started.
 
 **Look up.** Commit a44eae7; STATUS, "RTG speed sweep on the A1200".
+
+## Per-frame state the AGA path resets must be reset on RTG too (AmiMSX)
+
+### A page-wrap line left over from the last frame (Zanac EX Enhanced)
+
+**Problem.** Zanac EX Enhanced on RTG at 60 Hz: about once every 4.5 s the whole playfield showed the game's tile store for one frame. AGA was fine. A tester saw one about every 20 s; most were too short to notice (13 in 3,750 frames in WinUAE).
+
+**Before** (AmiMSX 6.0): the AGA copper builder (ActCopperLine) ends the frame's page-wrap line, DesLinY, after each frame. RTG frames skip that code, so the value survived into the next frame. The game splits each frame: the score bar from page 1 at the VBlank, the playfield from page 0 after a line interrupt. When its vertical scroll crossed D8h to D7h, the VBlank scroll write saw the stale wrap line and raised a wrap event at line 40 that carried the score bar's page setting, so the playfield came from the wrong page.
+
+**After** (AmiMSX 6.1, commit 35a49a2):
+```
+RtgFrame:  ...
+        ST      REGS+DesLinY+1          ; no page-wrap line left over (as ActCopperLine on AGA)
+RtgClrEv:  ...
+        ST      REGS+DesLinY+1
+```
+*Source: AmiMSX 6.1, AmiMSX_Rtg_v4.asm (freeware by Juan Antonio Gómez Gálvez; 4.x changes; used with permission)*
+
+**Why.** When the RTG renderer took over drawing, per-frame bookkeeping that lived inside the AGA renderer was left behind. RTG reads VRAM line (line + R#23) AND 255 itself and needs no wrap event, but the shared VDP code still acts on the value.
+
+**Evidence.** WinUAE RTG, MSX2 at 60 Hz, a fixed key script of 3,750 play frames: 13 bad frames before, 0 after. Framebuffer captures at the predicted frames: garbage in 6 of 6 before, clean in 8 of 8 after. The tester confirmed it on the A1200. A one-line scroll step below the wrap line in other frames went too.
+
+- When a second renderer skips the first one's per-frame code, list every variable that code resets and reset each one on the new path.
+
+**Look up.** AmiMSX commit 35a49a2; notes `zanac61/notes.md`.
+
+## Display pacing: let a 60 Hz HDMI refresh set the frame rate (AmiGameBoy, AmiMasterGear, AmiMSX)
+
+*AmiGameBoy 2.8 and AmiMSX 6.1, with AmiMasterGear's way of measuring the display.* The takeover emulators above keep the Amiga's chipset as the frame clock. On a PiStorm whose HDMI output runs at 1080p 60.00 Hz, that clock never quite matches the display. A 60 Hz game puts a PAL A1200 into NTSC timing, and on the PAL crystal that ticks a little slow: AmiMSX's 262-line frame runs at 59.51 Hz. The two clocks beat, and at each beat the display shows one frame twice, about every 2 s in AmiMSX. The AmiGameBoy tester saw "minor video jitter", and in AmiMSX 6.1's first test build 60 Hz games felt slightly off full speed.
+
+Display pacing turns the roles round for that one case. The emulator draws each frame on a hidden page of a screen twice the picture's height, and shows it with graphics.library's `ScrollVPort`, which moves the visible window onto that page. The VideoCore driver busy-waits inside that call until the next HDMI blank (see "[Every flip and every pan spins until the blank](#every-flip-and-every-pan-spins-until-the-blank)" above), so the call's return *is* the frame clock: one emulated frame per refresh, at 60.00 Hz. The sound's frame is made one refresh long to match.
+
+Which clock should pace the frames depends on the output and the sound:
+
+| Situation | Frame clock | Where |
+|---|---|---|
+| AGA screen | the chipset (vertical blank, copper tick or E-clock) | chapters 02, 04 |
+| RTG, Paula sample stream on the E-clock (Arnold) | the E-clock | "Pacing on the E-clock" above |
+| RTG, OS alive, HDMI sound (Arnold) | the HDMI blank, found by the pan-pair anchor | "With HDMI sound, time the frames to the HDMI refresh" above |
+| RTG takeover, display measured at about 60 Hz, game at 60 Hz, sound made to the display's rate | the display (this section) | AmiGameBoy 2.8 (AHI and Paula), AmiMSX 6.1 (AHI only) |
+| RTG, 50 Hz HDMI, a 50 Hz game or a 50 Hz setting | the chipset or E-clock; the pan can still be timed to the blank | AmiMasterGear below; "Smooth scrolling on HDMI" below |
+| WinUAE with `uaegfx` | the chipset (the measurement fails, so pacing stays as before) | below |
+
+### Two waits on two clocks skipped one picture in ten (AmiGameBoy 2.7)
+
+**Problem.** AmiGameBoy 2.7 on the PiStorm A1200, RTG with HDMI sound, Pacing 60 Hz: the tester heard the sound well but saw "minor video jitter". Timed 30 s takes skipped 142 to 245 of 1,800 pictures, with no late Game Boy frame at all.
+
+**Before** (`hybrid.asm` and `gbc_rtg.s`, AmiGameBoy 2.7). Each frame waited twice: first for the chipset's vertical blank (NTSC timing on the PAL crystal, a little under 60 Hz), then inside `ScrollVPort` for the HDMI blank (60.0 Hz).
+
+	bsr.w	HyCredit		; wait for the chipset VBL's credit (NTSC timing, PAL crystal)
+	...				; then gbc_rtg_show: ScrollVPort waits for the HDMI blank (60.0 Hz)
+
+**After** (`HY_DISPPACE=60`, `HY_DPAUTO`, AmiGameBoy 2.8, commit b72ecdb): on a display measured at 60 Hz, with Pacing 60 Hz, there is no chipset wait. Every picture is drawn and the flip's wait sets the rate:
+
+	IFD	HY_DPAUTO		; 2.8: only on a display found to run at 60 Hz (gbc_dpcal), with
+	tst.b	gbc_rdp60		; Pacing = 60 Hz; otherwise the chipset paces, as in 2.7
+	beq.w	.nodp
+	tst.b	hy_60on
+	beq.w	.nodp
+	ENDC
+	tst.b	gbc_rdpbh		; a flip took two display frames or more: the game is
+	beq.w	.now			; behind, so this picture is skipped (its sound made)
+	...
+	.nodp:				; the 2.7 path: bsr.w HyCredit
+
+*Source: AmiGameBoy 2.8, src/hybrid/hybrid.asm (GPL-2.0).*
+
+**Why.** The emulation took about 2.5 ms of a 16.7 ms frame and the copy to the board 0.06 to 0.13 ms (medians), so the CPU was not the cause. The two waits traded places with a period of about 1.5 s (the beat of the two clocks). When they added up to more than a frame, the emulator counted itself a frame behind and skipped the next picture, in bursts of 6 to 11 at the same period. With one clock there is nothing to beat against.
+
+**Evidence** (A1200, 30 s takes, Tobu Tobu Girl and D-Fuzed):
+
+| Timing | Pictures skipped of 1,800 | Flips that took two refreshes |
+|---|---|---|
+| 2.7 (chipset, then flip) | 142 to 245 | about 64 |
+| Display paced, with the Forbid below, 10 takes | 1 to 4 | 0 to 1 |
+
+Timed takes of the 2.8 release candidate, which quit by themselves after 30 s: Tobu with HDMI sound 3 skipped and 2 double flips, with Paula 1 and 1, D-Fuzed with HDMI sound 4 and 0; 0 AHI underruns. In the tester's play test Tobu's vertical scroll was "smooth".
+
+**Look up.** AmiGameBoy commits 7fe61d3 (the test switches), f064226 (catch-up), 0f103ac (Forbid), b72ecdb (2.8 RC); `docs/jitter-log.md`, `docs/rel28-log.md`. `V28=` builds the 2.7 timing for an A/B.
+
+### How to add display pacing to your emulator
+
+The steps below are the AmiGameBoy 2.8 and AmiMSX 6.1 code, which do the same thing in different cores.
+
+#### 1. Two pages
+
+Open the RTG play screen twice the mode's height (`SA_Height` x 2). Page 0 is the top half, page 1 the bottom. Draw on the hidden page. To show it, set the viewport's vertical offset (`ri_RyOffset` in its RasInfo) to 0 or the page height, and call `ScrollVPort`. If the tall screen won't open, use one page and keep the old pacing. A line cache that skips unchanged lines needs one copy per page (AmiMSX keeps two), and a full redraw has to reach both pages, over two frames.
+
+#### 2. Measure the display at every screen open
+
+Do it with the OS alive, before the takeover, while both pages are still black so the test pans show nothing:
+
+	RTGDPLO		= 709379*2/125		; E clocks (709379 Hz) a refresh at 62.5 Hz
+	RTGDPHI		= 709379*2/115		; at 57.5 Hz
+	RTGDPGAP	= 1419			; 2 ms
+		...
+		JSR	-132(A6)		; Forbid
+		...
+	RtgDcL:	...				; ri_RyOffset: page 1, 0, 1, 0, 1, 0
+		MOVE.L	RtgGfx,A6
+		JSR	-588(A6)		; ScrollVPort
+		BSR	RtgDcNow		; ReadEClock's low long
+		MOVE.L	D0,D1
+		SUB.L	D6,D1			; the gap since the last pan returned
+		MOVE.L	D0,D6
+		CMP.L	#RTGDPLO,D1
+		BCS.S	RtgDcN
+		CMP.L	#RTGDPHI,D1
+		BHI.S	RtgDcN
+		ADDQ.W	#1,D2			; a gap at 60 Hz
+	RtgDcN:	BSR	RtgDcNow		; 2 ms out of the blank: the next pan waits
+		SUB.L	D6,D0			; a whole refresh
+		CMP.L	#RTGDPGAP,D0
+		BCS.S	RtgDcN
+		DBF	D7,RtgDcL
+		...				; Permit; 3 of the 6 gaps at 60 Hz: display pacing allowed
+
+*Source: AmiMSX 6.1 development (commit bfa611c), AmiMSX_Rtg_v4.asm (freeware, used with permission). AmiGameBoy 2.8's `gbc_dpcal` is the same loop.*
+
+Three details matter, and each was a wrong turn first (lessons below): alternate the pages, start each pan 2 ms after the last one returned, and time it on the E-clock with timer.device's `ReadEClock`. Open the device only to get its base, and never wait on it. Six pans take about 0.1 s.
+
+AmiMasterGear's version measures more: ten pans, then the shortest of eight steps must be 8 to 25 ms and every step a whole 1 to 3 periods within 400 us. That gives the display's period and the time of its last blank, at any refresh rate. Use it when you need to know where the next blank falls: AmiMasterGear starts each pan 5 ms before it (below). For display pacing the 60 Hz yes-or-no check is enough.
+
+#### 3. Decide on or off
+
+Pace on the display only when all of these hold; otherwise draw on the page shown, don't flip, and pace as before:
+- the measurement passed (a display at 57.5 to 62.5 Hz);
+- the game runs at 60 Hz (AmiGameBoy: Pacing = 60 Hz; AmiMSX: the machine in its 262-line mode);
+- normal speed (no turbo or fast-forward);
+- the frame is on RTG (AmiMSX draws some modes on AGA);
+- the sound can follow the frame (AmiMSX: AHI playing; AmiGameBoy: AHI, or its register-level Paula).
+
+AmiMSX decides at each frame end. When the answer changes, it measures the sound's frame again and redraws the page in full.
+
+#### 4. Pace on the flip
+
+Drop the chipset wait. The flip's return starts the next frame. Where the flip may run depends on the core (chapter 04, "[Thaw only what the driver needs](04-sound.md#thaw-only-what-the-driver-needs-and-yield-on-the-tasks-own-stack)"): AmiGameBoy's core keeps a real stack in A7, so it calls `ScrollVPort` straight from play, with the OS frozen or thawed. AmiMSX's Z80 core uses A7 as a table, so OS calls may only run in the frame's yield on the task's own stack; its flip runs inside that yield, which exists only while AHI plays. So it paces on the display only with AHI, and its Paula path keeps the chipset clock.
+
+#### 5. Flip under `Forbid`, and time it
+
+Wrap the flip in `Forbid` and `Permit`, exec's calls that stop and restart task switching (the lesson below says why), and time each flip on the E-clock:
+
+	RtgFl0:	MOVE.W	D0,10(A1)		; ri_RyOffset: the page just drawn
+		...
+		JSR	-132(A6)		; Forbid (no task switch in the busy-wait)
+		MOVE.L	RtgGfx,A6
+		JSR	-588(A6)		; ScrollVPort: returns at the display's next refresh
+		MOVE.L	4.W,A6
+		JSR	-138(A6)		; Permit
+		...
+		BSR	RtgDcNow
+		MOVE.L	D0,D1
+		SUB.L	RtgDpLast,D1		; E clocks since the last flip returned
+		MOVE.L	D0,RtgDpLast
+		CMP.L	#RTGDPPER*5,D1		; a restart (the first flip, after the menu)
+		BCC.S	RtgFlX
+		CMP.L	#RTGDPPER*3/2,D1
+		BCS.S	RtgFlX
+		ADDQ.L	#1,RtgDpLate		; a missed refresh
+
+*Source: AmiMSX 6.1 development (commit bfa611c), AmiMSX_Rtg_v4.asm (freeware, used with permission).*
+
+#### 6. Make the sound's frame one refresh long
+
+With AHI, set the stream's frame length to 3546895 / 60 = 59115 colour clocks, which is 800 samples at 48 kHz. The AHI framework has a call for it. Don't leave it to the rate steering: the framework nudges by up to 2 samples a frame (0.25%), not enough for the 0.45% between a Game Boy's 59.73 Hz and the display's 60.00 Hz. The game then runs that much fast. AmiGameBoy's Paula sound needs no change, because it writes Paula's registers as the game does, with no sample stream: the music runs 0.45% fast at the same pitch.
+
+	move.l	#(AHI_PALCC+HY_DISPPACE/2)/HY_DISPPACE,d0	; 3546895 / 60 colour clocks
+	...
+	move.l	d0,AhiFrameCC
+	jsr	SaSetFrame
+
+*Source: AmiGameBoy 2.8, src/hybrid/ahi.s (GPL-2.0).*
+
+#### 7. Catch up after a missed refresh
+
+A flip that took more than 1.5 refreshes means a blank was missed and the game is a frame behind. Run the next frame without drawing it (its sound still made), up to a limit. More than 5 refreshes is a restart (the menu, a reload): nothing to catch up.
+
+	move.l	d0,d1			; d0 = chipset lines now
+	sub.l	gbc_rdpt0,d1		; since the last flip returned
+	cmp.l	#5*HY_DPLINES,d1	; over 5 frames: a (re)start, nothing to catch up
+	bcc.s	.dpn
+	sub.l	#HY_DPLINES*3/2,d1	; under 1.5 frames: on time
+	bcs.s	.dpn
+	.dpl:	cmp.b	#HY_MAXSKIP,gbc_rdpbh
+	bcc.s	.dpn
+	addq.b	#1,gbc_rdpbh		; one more picture to skip
+	sub.l	#HY_DPLINES,d1
+	bcc.s	.dpl
+	.dpn:	move.l	d0,gbc_rdpt0
+
+*Source: AmiGameBoy 2.8, src/hybrid/gbc_rtg.s (GPL-2.0). `HY_DPLINES` = 260 NTSC chipset lines, one 60 Hz refresh.*
+
+Without it, a missed blank leaves the sound a frame short: in AmiGameBoy every lost refresh was one AHI underrun. With it, the sound stays whole and the picture holds for one refresh.
+
+#### 8. Fall back cleanly
+
+Keep the old pacing, byte for byte, for every case that fails step 3, and for a sound path that changes in play: when AHI gives up and Paula takes over, AmiMSX goes back to drawing on the page shown and lets the chipset pace. In WinUAE, `uaegfx` returns from a pan at once, so the measurement fails and the old timing stays. That makes WinUAE a regression rig for the fallback, not a test of the pacing itself.
+
+**Evidence** (AmiMSX 6.1, A1200, RTG with HDMI sound, a key script of 4,000 frames, two 60 Hz games). The measurement read 11,814 to 11,823 E-clocks a gap, 60.00 Hz, in 5 of 6 gaps (the first gap runs from the start, not from a pan). 3,998 of 4,000 frames were flipped, 0 or 1 a run late:
+
+| | AHI underruns | Sound blocks dropped |
+|---|---|---|
+| Chipset pacing (6.1 Test1), 1 run | 16 | 4 |
+| Display pacing, 4 runs | 3 to 6 | 0 |
+
+The framework's rate statistic came out about ten times nearer 0. A Turbo R take gave 3,998 of 4,000 flips, 5 underruns, 0 dropped. The tester accepted it for the next test build, where it is on by default with AHI. A 50 Hz game with these builds has not been tried on the A1200.
+
+**Look up.** AmiMSX commits 1a6e7c1 (`DPACE` switch), e0f42a4, bfa611c (on by default; `NO_DPACE` builds the old timing); `RtgDpCal`, `RtgDpNext`, `RtgFlip`, `RtgDpChk`; the `AHISTATS` build's second line per play (`dp ... flips late chipframes maxgap`). AmiGameBoy `gbc_dpcal`, `HY_DPAUTO`.
+
+### A pan to the page already shown returns at once
+
+**Problem.** In the first eight A1200 takes of the AmiGameBoy 2.8 release candidate the 60 Hz check never passed, so they kept the 2.7 timing (126 to 203 pictures skipped in 30 s).
+
+**Before.** The check timed pans that came back at once. A pan to the page already on screen, or one started right after the last pan returned (still inside the blank), returned in 0 to 2 lines, so the gaps measured nothing.
+
+**After.** Alternate the pages (1, 0, 1, 0, 1, 0, so page 0 is shown at the end), and start each pan 2 ms (1,419 E-clocks) after the last one returned, so it has to wait for a whole refresh. AmiMasterGear's measurement already did this, and AmiGameBoy copied it.
+
+**Why.** The driver only waits when there is something to show: a pan that changes nothing returns at once. A pan started inside the blank is taken in that blank, so it returns at once too.
+
+**Evidence.** The next take (RC9) measured 11,808 E-clocks a gap (60.08 Hz), and display pacing came on. In WinUAE the same check read 96 to 1,856 E-clocks, only the 2 ms spacing, and stayed off.
+
+**Look up.** AmiGameBoy `docs/rel28-log.md` (sync log event 12, one per gap).
+
+### Time the measurement on the E-clock, not on CIA-B's time-of-day counter
+
+**Problem.** An early version of AmiGameBoy's measurement read CIA-B's time-of-day counter with the OS alive. That counter counts display lines, and chapter 06's on-screen debug rows use it. The times it logged went backwards.
+
+**After.** `ReadEClock` from `timer.device`, inside the same `Forbid`. Open the device only to get its base, and never send it a request while the machine is frozen (chapter 04, "[While thawed, call nothing that waits](04-sound.md#while-thawed-call-nothing-that-waits)").
+
+**Why.** With the OS alive the CIA-B counter is not yours alone. Why the reads went backwards was not chased. The E-clock read through the OS is safe at that point, and its 709,379 Hz is fine enough for a 2 ms gap.
+
+**Look up.** AmiGameBoy `docs/rel28-log.md`.
+
+### Forbid around the flip: the HDMI sound driver's worker took the CPU in the busy-wait
+
+**Problem.** Display paced with HDMI sound, AmiGameBoy's 30 s takes split in two. A take was either clean all through, or it lost one display refresh every 400 ms all through, and each lost refresh was one AHI underrun. With Paula, no take was bad.
+
+**Before** (AmiGameBoy test build, `HY_DISPPACE`): `ScrollVPort` called with task switching allowed.
+
+**After** (`HY_DPFORBID`, commit 0f103ac, in 2.8 and in AmiMSX 6.1):
+
+	move.l	4.w,a6
+	jsr	-132(a6)		; Forbid
+	move.l	gbc_rgfx,a6
+	jsr	-588(a6)		; ScrollVPort
+	move.l	4.w,a6
+	jsr	-138(a6)		; Permit (the worker runs now)
+
+*Source: AmiGameBoy 2.8, src/hybrid/gbc_rtg.s (GPL-2.0).*
+
+**Why.** Emu68's HDMI sound driver plays segments of 768 samples, and each segment's interrupt wakes its worker task at priority 5. The emulator runs at priority 0, so the worker takes the CPU wherever it wakes, including inside the flip's busy-wait. If it holds the CPU across the blank, the busy-wait misses that blank and spins a whole refresh more. 24 refreshes of 800 samples are 25 segments of 768 (400 ms), so in a bad run the miss came back at the same point every 400 ms. Whether a run was good or bad was set when the driver opened: restarting only the stream changed nothing, while a trip to the menu (which closes and reopens the driver) could change it. Under `Forbid` the worker's signal waits, and the worker runs right after the flip. Interrupts are untouched.
+
+**Evidence** (A1200, display paced, HDMI sound, 30 s takes):
+
+| Build | Takes | Clean | Bad (a lost refresh every 400 ms) |
+|---|---|---|---|
+| Restart the stream after a miss | 6 | 4 | 2 (4 restarts each, no change) |
+| `Forbid` around `ScrollVPort` | 10 | 10 (0 to 1 double flips, 0 to 1 underruns) | 0 |
+
+Half the earlier takes were bad, so 10 clean in a row by chance is about 1 in 1,000. The AHI rate statistic stayed near 0, so running the worker after the flip costs the stream nothing.
+
+This is not the same fault as Arnold's held pan. Arnold's anchor pan was held up now and then too, and there `Forbid` did not help ("[A missed pan back showed a black frame](#a-missed-pan-back-showed-a-black-frame)"). So use `Forbid` as a test. If it removes the misses, a task took the CPU. If it doesn't, look at interrupts (next lesson) or the board.
+
+**Look up.** AmiGameBoy `docs/jitter-log.md` ("The cause"); switches `HY_DPFORBID`, `HY_DPRESYNC` (the stream restart test).
+
+### Hold your own interrupt off for the pan (AmiMasterGear)
+
+**Problem.** AmiMasterGear 2.2's RTG program on the A1200 stalled 22 to 23 times in 31 s, each stall 53 to 72 ms, every 1.383 s. The OS could not run at all in that program, so no task, network or file system was to blame.
+
+**Before** (`AmgRtgPan`, AmiMasterGear 2.2): `ScrollVPort` with the emulator's copper interrupt enabled.
+
+**After** (`AMG_PANCOP`, commit 5e48889, AmiMasterGear 2.3):
+
+	MOVE.W	$DFF01C,D1		; the copper interrupt (pad and keyboard read, once a
+	AND.W	#$0010,D1		; chipset frame) held off in the pan's busy-wait
+	MOVE.W	D1,AmgRtgPanCop
+	BEQ.S	.c0
+	MOVE.W	#$0010,$DFF09A
+	.c0:	...
+	JSR	-588(A6)		; ScrollVPort
+	...
+	TST.W	AmgRtgPanCop
+	BEQ.S	.c1
+	MOVE.W	#$8010,$DFF09A		; taken right after the pan
+	.c1:
+
+*Source: AmiMasterGear 2.3, src/AmgRtg.asm (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission).*
+
+**Why.** The copper interrupt comes once a chipset frame at a fixed beam line. The chipset frame runs at 59.28 Hz in this NTSC timing, and against the HDMI's 60 Hz, its time against the blank moves about 0.2 ms a frame, so once every 1.383 s (83 refreshes) it lands in the pan's busy-wait. Then the pan misses the blank, and goes on missing it for 3 or 4 refreshes while the two stay close. A probe that logged the beam line at each pan's start found every stall starting at lines 184 to 186, and normal pans anywhere from 2 to 252.
+
+**Evidence** (A1200, run from RAM with no remote-control traffic):
+
+| Take | Pans over 25 ms, before / after | Late frames, before / after |
+|---|---|---|
+| Sonic 1 | 22 / 0 | 9 / 3 |
+| Gunstar Heroes | 23 / 0 | 11 / 2 |
+| OutRun | 22 / 0 | 11 / 2 |
+
+The late frames left are the start-up. The pads are still read every chipset frame, at most one pan's wait (about 5 ms) later.
+
+**Look up.** AmiMasterGear `docs/ahi-log.md` ("The flip hitch found"); probe switches `AMG_PANBEAM`, `AMG_PANNOCOP`.
+
+### A timed pan on the emulator's own clock (AmiMasterGear)
+
+*AmiMasterGear.* Not every emulator has to hand its clock to the display. AmiMasterGear keeps pacing on a CIA-B timer run as a free counter on the E-clock, and uses the display measurement only to show each frame cleanly. With double buffering chosen, it draws on the hidden page and starts the pan 5 ms (3,547 E-clocks) before the predicted blank, from its frame-end wait or, while the next frame runs, every 8 emulated lines. Each pan's return is a new anchor. A frame finished before the last one was shown replaces it on the hidden page, so a 60 Hz game on a 50 Hz display drops one frame in six and never slows down.
+
+**Evidence.** On the A1200 a 5 ms lead halved the dropped frames against 1.5 ms, with no extra late frames. On a 60 Hz display this model still has a beat: its 59.92 Hz frame against 60.00 Hz should repeat a frame about every 12 s (computed, not measured). That is what display pacing removes.
+
+**Look up.** AmiMasterGear `AmgRtgVbCal`, `AmgRtgFlipQ`, `AmgRtgFlipPoll`; `docs/rtg-design.md` ("Double buffering").
+
+## Smooth scrolling on HDMI
+
+*All five emulators.* A scroll is the hardest test of the display path: every frame moves the whole picture, so one frame shown twice, one frame missing, or one frame half old and half new is visible at once. "Judder" from a player is almost always one of these three. Each has its own cause and fix, so find out which before changing anything.
+
+### Count the three faults, per run
+
+| Fault | What the eye sees | Usual cause on the PiStorm | Count it with |
+|---|---|---|---|
+| A frame shown twice | a hitch, at a steady rhythm | two clocks beating (chipset against HDMI), or a 50 Hz game on a 60 Hz output | refreshes against frames shown; flip gaps over 1.5 refreshes |
+| A frame never shown | a skip, a jump forward | frame skip after a late frame; two frames handed over in one refresh; a flip that missed its blank | skipped pictures; frames handed over minus frames written (Arnold); late flips |
+| A torn frame | a horizontal break in the scroll | a single buffer written while the display scans it | only by eye, or a film |
+
+Two of the three are counters, so log them per run, compare medians across several runs, and check the counter against a case whose answer you know (the "measurement trap" above). Tearing doesn't show in any counter. And a clean log is not a smooth picture: AmiMSX's double buffer looked unnecessary by its log, yet the player found the scroll "jittery" without it ([chapter 05](05-input.md#a-faster-path-is-not-a-better-one-until-someone-has-looked-at-it)). Ask for an A/B by eye on the real display chain before calling it smooth.
+
+What the fixes in this chapter did to the counters, on the A1200's HDMI output:
+
+| Emulator, setting | Before | After | Fix |
+|---|---|---|---|
+| Arnold, Sonic GX, 1080p50, HDMI sound, 45 s | 14 to 42 frames lost | 0 to 1 | frames locked to the HDMI blank |
+| AmiGameBoy, 60 Hz, HDMI sound, 30 s | 142 to 245 pictures skipped | 1 to 4 | display pacing with `Forbid` |
+| AmiMasterGear, 60 Hz, 31 s | 22 to 23 stalls of 53 to 72 ms | 0 | copper interrupt held off for the pan |
+| AmiMSX, 60 Hz, HDMI sound, 4,000 frames | 4 sound blocks dropped, 16 underruns | 3,998 of 4,000 frames flipped, 0 dropped | display pacing |
+
+The testers' verdicts: Arnold's locked build was "the most responsive of everything tried"; in AmiGameBoy 2.8, Tobu Tobu Girl's vertical scroll was "smooth".
+
+### One frame per refresh
+
+On a 60 Hz output a 60 Hz game is smooth only if every refresh shows the next frame. Three ways get there in these projects:
+- **The display paces the frames** (AmiGameBoy 2.8, AmiMSX 6.1, "Display pacing" above). Exact by construction. The game runs at 60.00 Hz, a little fast (0.45% for a Game Boy game).
+- **The frames are locked to the blank** (Arnold, "With HDMI sound, time the frames to the HDMI refresh"). The emulator's clock is pulled onto the HDMI's.
+- **The Amiga's clock paces and the display follows** (AmiPCEngine, AmiMasterGear, AmiMSX before 6.1). One frame repeats at each beat of the two clocks: about every 2 s at AmiMSX's 59.51 Hz, and the closer the emulator's rate is to 60.00 Hz, the rarer (about every 12 s at 59.92 Hz, computed). The 2 s case is the one testers described as "slightly off".
+
+Anything that holds up one flip turns into a lost refresh, so the flip itself needs care: `Forbid` against tasks, your own interrupts held off for the pan (both above).
+
+### Tearing: where it comes from, and the two cures
+
+A single buffer written at any moment tears wherever the HDMI scan crosses the write: the top of the picture is the new frame and the bottom the old one. On the VideoCore the scan takes 16.7 ms (20 ms at 50 Hz), and the write of a frame takes 0.1 to about 3 ms (Arnold's figures above), so most frames escape and the ones that don't tear in a different place each time. There are two cures, and both are in use:
+
+- **Write the single buffer just after the blank** (Arnold, "[No tearing without a flip](#no-tearing-without-a-flip-write-at-the-vertical-blank)" above). A task wakes 50 us after the predicted blank and copies the waiting frame. The copy finishes long before the scan reaches the lines it wrote, so each refresh is all old or all new. It needs the OS alive for the task and the anchor, and it costs 98 to 99% of the CPU left, against 36 to 38% for a flip in the emulator's task.
+- **Two pages and a flip in the blank** (AmiGameBoy since 2.5, AmiMasterGear's double-buffer setting, AmiMSX 6.1's display pacing). The page switch is taken in the blank, so a torn frame can't happen. The cost is the flip's busy-wait. With display pacing that wait is the frame's idle time anyway; with the chipset as the clock the flip must be timed, as AmiMasterGear's pan 5 ms before the blank is. Otherwise, on a 50 Hz display, a flip straight after each frame would slow a 60 Hz game to 50 Hz.
+
+The takeover emulators that write one buffer straight after the emulated frame, timed by the Amiga's own vertical blank (AmiPCEngine; AmiMSX before 6.1), are not synchronised with the HDMI scan at all. Their writes are short (AmiPCEngine's copy to the board is 1.6 to 5% of the frame in its worst title), and asked to look for tearing on the PiStorm's HDMI the AmiMSX player reported none. That is a verdict by eye, not a guarantee: nothing stops a write from crossing the scan now and then.
+
+### Frame skip: get fast enough first, then turn it off (Arnold)
+
+**Problem.** Sonic GX on the PiStorm A1200 (Arnold 0.6, AGA): with frame skip 3, 720 of 1,800 frames were not drawn (40%), so the whole-screen scroll showed only 29.9 pictures a second. Without frame skip it ran at 41.2 frames a second, too slow for a 50 Hz game (108% of the budget).
+
+**Before.** Frame skip 3 covered for frames that took longer than 20 ms. When a frame ends after its due time, the next frame is not drawn.
+
+**After.** The speed work of chapter 01 and chapter 10 (only changed bitplane longs written to chip RAM, the CRTC stepped in runs, a table for the Plus soft scroll), then frame skip off: 49.3 frames a second at SKIP=0, 78% of the budget. On RTG the display part fell from 4.4 ms to 0.28 ms, and Sonic GX had 0 frames over 20 ms at SKIP=0 ([Why RTG](#the-c2p-was-43-ms-of-a-13-ms-frame)).
+
+**Why.** Frame skip keeps the game's speed right by dropping pictures, and a scroll shows every dropped picture as a jump. It is the right tool for a machine that can't keep up, and the wrong one for a machine that nearly can: the same run with frame skip 3 still skipped 302 frames after the speed work, where SKIP=0 skipped none. Get the worst frame under the budget, then turn frame skip off for that machine's preset. The display-pacing catch-up (step 7 above) is a frame skip too, so let it act only on a real missed blank.
+
+**Evidence** (A1200, Sonic GX key script, 1,800 frames, sound on):
+
+| | 0.6, SKIP=3 | after, SKIP=3 | 0.6, SKIP=0 | after, SKIP=0 |
+|---|---|---|---|---|
+| Pictures a second | 29.9 | 41.5 | 41.2 (too slow) | 49.3 |
+| Frames not drawn | 720 | 302 | 0 | 0 |
+| Work, % of the 20 ms frame | 73 | 69 | 108 | 78 |
+| Sound underruns | 91 | 11 | 392 | 37 |
+
+**Look up.** Arnold `SONIC-SPEED.md`, notes `Docs/agent_notes/sonic-speed.md`; switch `SKIP=`.
+
+### 50 Hz games on a 60 Hz display, and the 50 Hz HDMI option
+
+An RTG program can't choose the HDMI refresh on the PiStorm. Every Picasso96 mode the VideoCore lists is a nominal 60 Hz, and the HDMI signal is whatever the Pi's firmware set at boot from `config.txt` on the Emu68 boot partition. Picking another RTG mode changes the size, never the rate. So the emulator has to measure the refresh (step 2 above, or rtgfw's anchor), not assume it.
+
+A 50 Hz game (a CPC, a PAL Master System or MSX game) on a 60 Hz output shows one frame in five twice, as on any 60 Hz AGA display: the motion steps 1, 1, 1, 1, 2. Display pacing doesn't help here: it needs a game at the display's rate (step 3), so a 50 Hz game is paced by the chipset as before. The choices, all in use:
+
+| Choice | Result | Who |
+|---|---|---|
+| Leave it | one frame in five shown twice; correct speed | what happens without any of the options below |
+| Set the Pi's HDMI to 1080p50 (`hdmi_group=1`, `hdmi_mode=31`) | 50 Hz games smooth; 60 Hz games drop one frame in six; Workbench at 50 Hz too | the test machine during Arnold's 50 Hz work; rtgfw measured 19,998 us by itself |
+| Run the game at the display's rate | smooth, at the wrong speed (music too) | Arnold's "display speed" on AGA (chapter 04); AmiGameBoy's "PAL Smooth" (one Game Boy frame per PAL frame, 84% speed) |
+| Drop instead of repeat | a 60 Hz game on a 50 Hz display drops one in six, never slows | AmiMasterGear's timed pan |
+
+On a 50 Hz output the display-pacing check fails (the gaps are not 57.5 to 62.5 Hz) and the emulators fall back to the chipset, which is the right choice for a 50 Hz game.
+
+Two things are untested: a 50 Hz game with the display-pacing builds of AmiGameBoy and AmiMSX on the A1200, and display pacing on a 50 Hz output for 50 Hz games, which no emulator does yet.
+
+A game's own uneven motion is made worse by the repeat too: Puzzle Bobble's launcher steps every 3 or 4 frames, and the 60 Hz output's repeated frame added to the wobble ([chapter 06](06-testing.md#a-jitter-that-is-the-game-made-worse-by-a-60-hz-output-arnold)). Check a game's own rhythm against the reference emulator before blaming the display.
+
+### Checklist for a new emulator
+
+- Decide the frame clock per output (the table at "Display pacing" above), and log which one a run used.
+- Measure the refresh at every screen open; never assume 50 or 60.
+- One emulated frame per refresh for a game at the display's rate; for any other rate, decide repeat or drop and say which in the docs.
+- No tearing: write just after the blank, or flip two pages in the blank.
+- Protect the flip: `Forbid` against the sound driver's task, your own interrupts held off for the pan, and a catch-up for the miss that still gets through.
+- Frame skip off once the worst frame fits the budget.
+- Count repeats, skips and late flips per run, and get a verdict by eye on the real display chain.
+
+## Let the player choose the RTG mode
+
+### An automatic mode is a guess about someone else's display chain
+
+**Problem.** Users asked on GitHub, first for AmiPCEngine and later for Arnold, to pick the RTG screen mode themselves. Each emulator searched for a mode on its own: the smallest that held the picture, or 960x540 for scanlines (above). The search can't know the rest of the chain: the board, the monitor or scaler after it, and the refresh rate the user prefers.
+
+**Before.** Automatic mode only, plus test switches such as Arnold's `SCANMODE=<w>x<h>`.
+
+**After** (rtgfw `asm/rtgmode.s` and its C form `src/rtg_mode.c`, first in AmiPCEngine 2.1, then AmiMSX, Arnold 2.2, AmiGameBoy 2.7 and AmiMasterGear 2.1): the emulator keeps one ModeID in its prefs, where 0 means automatic. The user sets it with an `RTGMODE=AUTO | <w>x<h> | <ModeID>` ToolType or Shell word, or with the screen mode requester from the menu. The requester lists only the modes the emulator can use. The menu shows the choice as "RTG 960x540" or "Automatic", and Save Prefs keeps it.
+
+	RmResolve:				; D0 = the word's kind, D3 = the prefs' ModeID
+		CMP.L	#RM_AUTO,D0
+		BNE.S	.r1
+		MOVEQ	#0,D0			; AUTO: automatic, from the word
+		MOVEQ	#1,D1
+		RTS
+	.r1:	...				; a size: the first usable mode of that size
+	.r3:	BSR	RmOK			; usable here? (a P96 mode, a format we write,
+		TST.L	D1			;  inside our size limits)
+		BNE.S	.pr
+		MOVEQ	#1,D1			; from the word
+		RTS
+	.pr:	MOVE.L	D3,D0			; else the prefs' mode, if it is still usable
+		BSR	RmOK
+		...
+	.au:	MOVEQ	#0,D0			; else automatic
+
+*Source: rtgfw `asm/rtgmode.s` (MIT).*
+
+**Why.** Three rules keep the choice safe:
+- A Shell word beats the prefs, and the prefs beat automatic.
+- A saved mode that no longer exists or no longer suits (another monitor, another board, a different card image) is passed over rather than trusted.
+- If the chosen mode fails to open, the emulator opens the automatic one instead, so a bad choice can never leave the player with no picture.
+
+The requester shows only modes that pass the same test as a saved one (`RmOK`), so the player can't pick a mode the emulator can't draw. The requester's tags and hook are written into a data section at run time, never into code: Emu68's JIT would have to translate a code page that is written to again. The default stays automatic, so a new user gets the tested picture.
+
+**Evidence.** On a PiStorm A1200, Arnold's requester listed the VideoCore's modes, 960x540 in 16 bits was picked, and a game played in it. After Save Prefs and a restart, the menu still read "Mode: RTG 960x540". AmiPCEngine's and Arnold's GitHub requests were answered and closed when the releases shipped. One module serves all five emulators, which kept the menu wording and ToolType the same everywhere.
+
+**Look up.** rtgfw `asm/rtgmode.s`, `asm/rtgmode_data.s`, `src/rtg_mode.c`; Arnold `rtgmode_pick` in `amiga_menu.c`; AmiGameBoy switch `GBC_RTGMODE`.
 
 ## Pitfalls from this chapter
 

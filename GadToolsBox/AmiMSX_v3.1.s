@@ -1670,7 +1670,7 @@ MSX2SC:
     DC.L    $00000000
 
 MSX2WTitle:
-    DC.B    'AmiMSX Emulator v6.0 (Pro) '
+    DC.B    'AmiMSX Emulator v6.1 (Pro) '
     INCLUDE 'buildid.i'                ; (4.0) build reference (build.sh)
     DC.B    0
     CNOP    0,2
@@ -3176,10 +3176,10 @@ UnProtectIText0:
 
     CNOP    0,2
 AboutIText0:
-    DC.B    'AmiMSX Emulator v6.0',0
+    DC.B    'AmiMSX Emulator v6.1',0
 
 AboutIText1:
-    DC.B    '(December 12th, 2026)',0
+    DC.B    '(December 15th, 2026)',0
 
 AboutIText2:
     DC.B    'Full Program & Emulation Systems:',0
@@ -3383,114 +3383,6 @@ MSX2NewMenu26:
     DC.W    $0009
     DC.L    0,0
 
-	MDI	MN_EmulationBar0
-MSX2NewMenu_EmulationBar0:
-    DC.B    2,0
-    DC.L    $FFFFFFFF,0
-    DC.W    0
-    DC.L    0,0
-
-	MDI	MN_Mix
-MSX2NewMenu_Mix:
-    DC.B    2,0
-    DC.L    MSX2MName_Mix
-    DC.L    0
-    DC.W    0
-    DC.L    0,0
-
-	MDS	MN_MixClassic
-MSX2NewMenu_MixC:
-    DC.B    3,0
-    DC.L    MSX2MName_MixC
-    DC.L    0
-    DC.W    $0101
-    DC.L    $06,0
-
-	MDS	MN_MixMono
-MSX2NewMenu_MixM:
-    DC.B    3,0
-    DC.L    MSX2MName_MixM
-    DC.L    0
-    DC.W    $0001
-    DC.L    $05,0
-
-	MDS	MN_MixStereo
-MSX2NewMenu_MixS:
-    DC.B    3,0
-    DC.L    MSX2MName_MixS
-    DC.L    0
-    DC.W    $0001
-    DC.L    $03,0
-
-	MDSCNT	NS_Mix
-	MDI	MN_Filter
-MSX2NewMenu41c:
-    DC.B    2,0
-    DC.L    MSX2MName41c
-    DC.L    0
-    DC.W    $0009
-    DC.L    0,0
-
-	IFD	AHI
-	MDI	MN_AhiOut		; (6.0) Sound Output: Paula / AHI
-MSX2NewMenuAO:
-    DC.B    2,0
-    DC.L    MSX2MNameAO
-    DC.L    0
-    DC.W    0
-    DC.L    0,0
-
-	MDS	MN_AhiPaula
-MSX2NewMenuAO0:
-    DC.B    3,0
-    DC.L    MSX2MNameAO0
-    DC.L    0
-    DC.W    $0101
-    DC.L    $02,0
-
-	MDS	MN_AhiOn
-MSX2NewMenuAO1:
-    DC.B    3,0
-    DC.L    MSX2MNameAO1
-    DC.L    0
-    DC.W    $0001
-    DC.L    $01,0
-
-	MDSCNT	NS_AhiOut
-	MDI	MN_AhiMode		; (6.0) the AHI mode
-MSX2NewMenuAM:
-    DC.B    2,0
-    DC.L    MSX2MNameAM
-    DC.L    0
-    DC.W    0
-    DC.L    0,0
-
-	MDS	MN_AhiNow
-MSX2NewMenuAM0:
-    DC.B    3,0
-    DC.L    AhiMLabel
-    DC.L    0
-    DC.W    $0010
-    DC.L    0,0
-
-	MDS	MN_AhiPick
-MSX2NewMenuAM1:
-    DC.B    3,0
-    DC.L    MSX2MNameAM1
-    DC.L    0
-    DC.W    0
-    DC.L    0,0
-
-	MDS	MN_AhiAuto
-MSX2NewMenuAM2:
-    DC.B    3,0
-    DC.L    MSX2MNameRM2
-    DC.L    0
-    DC.W    0
-    DC.L    0,0
-
-	MDSCNT	NS_AhiMode
-	ENDC
 	MDI	MN_EmulationBar1
 MSX2NewMenu_EmulationBar1:
     DC.B    2,0
@@ -3622,6 +3514,150 @@ MSX2NewMenu6:
 
 	MDSCNT	NS_ScrMode
 	MDICNT	NI_Emulation
+	MDT	MT_Sound		; (6.1) Sound: the sound items, out of Emulation
+MSX2NewMenu_Sound:
+    DC.B    1,0
+    DC.L    MSX2MName_Sound
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDI	MN_Mix
+MSX2NewMenu_Mix:
+    DC.B    2,0
+    DC.L    MSX2MName_Mix
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDS	MN_MixClassic
+MSX2NewMenu_MixC:
+    DC.B    3,0
+    DC.L    MSX2MName_MixC
+    DC.L    0
+    DC.W    $0101
+    DC.L    $06,0
+
+	MDS	MN_MixMono
+MSX2NewMenu_MixM:
+    DC.B    3,0
+    DC.L    MSX2MName_MixM
+    DC.L    0
+    DC.W    $0001
+    DC.L    $05,0
+
+	MDS	MN_MixStereo
+MSX2NewMenu_MixS:
+    DC.B    3,0
+    DC.L    MSX2MName_MixS
+    DC.L    0
+    DC.W    $0001
+    DC.L    $03,0
+
+	MDSCNT	NS_Mix
+	IFD	FMACC
+	MDI	MN_FmaEng		; (6.x) FM Engine: Fast / Accurate
+MSX2NewMenuFE:
+    DC.B    2,0
+    DC.L    MSX2MNameFE
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDS	MN_FmaTab
+MSX2NewMenuFE0:
+    DC.B    3,0
+    DC.L    MSX2MNameFE0
+    DC.L    0
+    DC.W    $0101
+    DC.L    $02,0
+
+	MDS	MN_FmaAcc
+MSX2NewMenuFE1:
+    DC.B    3,0
+    DC.L    MSX2MNameFE1
+    DC.L    0
+    DC.W    $0001
+    DC.L    $01,0
+
+	MDSCNT	NS_FmaEng
+	ENDC
+	MDI	MN_Filter
+MSX2NewMenu41c:
+    DC.B    2,0
+    DC.L    MSX2MName41c
+    DC.L    0
+    DC.W    $0009
+    DC.L    0,0
+
+	IFD	AHI
+	MDI	MN_SoundBar0
+MSX2NewMenu_SoundBar0:
+    DC.B    2,0
+    DC.L    $FFFFFFFF,0
+    DC.W    0
+    DC.L    0,0
+
+	MDI	MN_AhiOut		; (6.0) Sound Output: Paula / AHI
+MSX2NewMenuAO:
+    DC.B    2,0
+    DC.L    MSX2MNameAO
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDS	MN_AhiPaula
+MSX2NewMenuAO0:
+    DC.B    3,0
+    DC.L    MSX2MNameAO0
+    DC.L    0
+    DC.W    $0101
+    DC.L    $02,0
+
+	MDS	MN_AhiOn
+MSX2NewMenuAO1:
+    DC.B    3,0
+    DC.L    MSX2MNameAO1
+    DC.L    0
+    DC.W    $0001
+    DC.L    $01,0
+
+	MDSCNT	NS_AhiOut
+	MDI	MN_AhiMode		; (6.0) the AHI mode
+MSX2NewMenuAM:
+    DC.B    2,0
+    DC.L    MSX2MNameAM
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDS	MN_AhiNow
+MSX2NewMenuAM0:
+    DC.B    3,0
+    DC.L    AhiMLabel
+    DC.L    0
+    DC.W    $0010
+    DC.L    0,0
+
+	MDS	MN_AhiPick
+MSX2NewMenuAM1:
+    DC.B    3,0
+    DC.L    MSX2MNameAM1
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDS	MN_AhiAuto
+MSX2NewMenuAM2:
+    DC.B    3,0
+    DC.L    MSX2MNameRM2
+    DC.L    0
+    DC.W    0
+    DC.L    0,0
+
+	MDSCNT	NS_AhiMode
+	ENDC
+	MDICNT	NI_Sound
 	MDT	MT_Input
 MSX2NewMenu_Input:
     DC.B    1,0
@@ -4430,6 +4466,8 @@ MSX2MName_MixM:
 MSX2MName_MixS:
     DC.B    'Stereo',0
 
+MSX2MName_Sound:
+    DC.B    'Sound  ',0
 MSX2MName_Input:
     DC.B    'Input  ',0
 
@@ -4625,6 +4663,17 @@ MSX2MNameAM:
 
 MSX2MNameAM1:
     DC.B    'Pick AHI Mode...',0
+
+	ENDC
+	IFD	FMACC
+MSX2MNameFE:
+    DC.B    'FM Engine',0
+
+MSX2MNameFE0:
+    DC.B    'Fast',0
+
+MSX2MNameFE1:
+    DC.B    'Accurate',0
 
 	ENDC
 MSX2MName45c:

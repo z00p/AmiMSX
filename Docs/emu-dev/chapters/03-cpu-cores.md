@@ -885,6 +885,20 @@ The same trick keeps a mapper off every other game's hot path. Street Fighter II
 
 **Look up.** Commit 303e071; `tools/testrom_vdcread.py`; notes `docs/agent_notes/night.md`.
 
+### The Master System's VDP has one too, and a write can depend on it (AmiMasterGear)
+
+**Problem.** Wolfchild (Game Gear), AmiMasterGear 2.1, both displays: the title logo came out as red and white blobs.
+
+**Before** (AmiMasterGear 2.1): no buffer. A control-port set-up with code 0 ("read VRAM") only stored the address.
+
+**After** (commit 801c2b6, switch `AMG_RDAHEAD`; `SF22=1` builds without it): a code 0 set-up fills the buffer from the address and steps the address. A data read returns the buffer, then reads ahead. A data write (VRAM or CRAM) also fills the buffer, and a data read clears the control port's first-byte flag. The buffer byte is kept in the block that save states already write, so older states load it as 0.
+
+**Why.** Wolfchild sets up its logo writes with code 0 at odd addresses and then writes data. On the console, the read-ahead has already stepped the address, so the writes land on the next whole name-table entry. Without the buffer, every entry was written one byte early. The lesson for any VDP with a read-ahead: it changes where writes land as well as what reads return, because the set-up moves the address.
+
+**Evidence.** The Wolfchild logo is right on WinUAE and on the A1200 (tester's photo, RTG). The 115-game baseline against Mesen did not change. The cost is one extra byte store per VRAM write. Not modelled: a read in CRAM mode.
+
+**Look up.** Commit 801c2b6; `src/AmgRdAhead.asm`; Charles MacDonald's VDP notes and Mesen's `SmsVdp` describe the same rule.
+
 ### Read-modify-write instructions must reach the I/O handlers too
 
 **Problem.** Parasol Stars' title tiles were all the same junk pattern (38.97% at frame 600). The game draws them by read-modify-write on the VDC data port: it sets or clears one bit plane at a time with TSB and TRB on the port.
@@ -1092,3 +1106,64 @@ The same trick keeps a mapper off every other game's hot path. Street Fighter II
 **Evidence.** ASO's line interrupt now changes the display after the VDP's last line and the bottom HUD shows, as in openMSX; checked on a PiStorm A1200. The Z80 machines (MSX, MSX2, MSX2+) don't use this path.
 
 **Look up.** Commit eea5849; `R8VIO` and `VIOGAP` in `AmiMSX_Main_v3.1.asm`.
+
+## The Game Boy's STAT and big cartridges (AmiGameBoy)
+
+### A STAT read must see the mode at its own dot in the line
+
+**Problem.** Shantae (Game Boy Color), AmiGameBoy 2.6: the game ran 26 to 28 frames behind the reference emulator by its title screen, and the gap kept growing. It first showed while testing 4 MB cartridges, but it had nothing to do with them: 2.6 did the same.
+
+**Before** (Wzonka-Lad's sweep model): the line is cut into five sweeps of 23 M-cycles, and STAT's mode changes only between them (2, 3, 3, 0, 0). A CPU read of STAT sees mode 0 from M-cycle 69 of 114.
+
+**After** (commit ba330fd, switch `GBC_STATRD`, on in 2.7): a CPU read of STAT in colour mode, LCD on, lines 0 to 143, works out the mode from the CPU's time in the line: mode 2 for dots 0 to 79, mode 3 for the next 172 dots plus SCX mod 8, mode 0 after that. The stored STAT, its interrupts, the renderer and VRAM locking keep the sweep model.
+
+	gbc_statrd:
+		move.b	(a2,d7.l),d3		; STAT as stored
+		...
+		move.b	2(a2,d7.l),d7		; SCX mod 8
+		and.w	#7,d7
+		add.w	#80+172,d7		; the dot mode 3 ends at
+		jsr	wz_now			; the CPU's time (M-cycles)
+		sub.l	gbc_lstart,d6
+		...				; to dots: x4 (x2 in double speed)
+		and.b	#$fc,d3
+		cmp.w	d7,d6
+		bcc.s	.x0			; mode 0
+		addq.b	#2,d3
+		cmp.w	#80,d6
+		bcs.s	.x0			; mode 2
+		addq.b	#1,d3			; mode 3
+
+*Source: AmiGameBoy 2.7, src/engine/gbc.s (GPL-2.0; Game Boy engine from Wzonka-Lad by Ville Helin and Ventzislav Tzvetkov).*
+
+**Why.** On the hardware the horizontal blank starts at M-cycle 63 and lasts 51 (102 in double speed). Shantae copies to VRAM one byte at a time through a routine that polls STAT: wait for mode 0 or 1, write, then poll again in case mode 3 came. The real console fits two bytes into each horizontal blank, and the second poll then reads mode 2. The sweep model's blank started 6 M-cycles late, so only one byte fitted. Over 11,402 calls that was about 115,000 extra polls of 8 M-cycles each, or 26 double-speed frames. A polling loop turns a few cycles per line into whole frames.
+
+**Evidence.** Trace against the reference: the same code path, no hard difference in 979,000 instructions; the difference was all in poll loops (160,602 polls against the reference's 44,946). With the switch: frames matching the reference went from 16 to 386 of 1,800, VRAM matches from 122 to 776, and the drift up to frame 830 went from -28 frames to between 0 and +2. A 9-game survey: 4 closer, 3 the same, and 2 (Petris, Infinity) with lower frame sums against the reference. The drops are not explained yet. The likely cause is that a game which polls STAT and then writes the LCD registers now acts up to 6 M-cycles before the sweep model's blank. On a PiStorm A1200, Petris and Infinity both looked and played right, and Shantae's copy kept pace, so the fix went into 2.7.
+
+**Look up.** Switch `GBC_STATRD`; `gbc_statrd`, `gbc_lstart`; AmiGameBoy notes `docs/rom8m-log.md`, "Shantae against Mesen".
+
+### A 2 MB limit that was one compare
+
+**Problem.** AmiGameBoy 2.6 refused Donkey Kong Country (Game Boy Color, 4 MB) with "Bad cartridge size!", along with every other cartridge over 2 MB.
+
+**Before.** It was assumed the engine would need work for bigger cartridges.
+
+**After** (commit af8eba8, switch `HY_ROM8M`, on in the AGA and RTG programs of 2.7): two changes.
+
+	MiraCartSize:
+		IFD	HY_ROM8M		; up to 8 MB, the most an MBC5 can
+		CMP.L	#$200,D0		; address (9-bit bank number, 512 banks of 16 KB)
+		...
+	mbc5_romb1:
+		IFD	HY_ROM8M		; $3000-$3FFF holds only bit 8 of
+		and.l	#1,d6			; the bank number on a real MBC5
+		ENDC
+		move.b	d6,mbc5_rom_bank1
+
+*Source: AmiGameBoy 2.7, src/AmiGameBoy_Menu.asm and src/engine/z80_misc.s (GPL-2.0).*
+
+**Why.** The only limit was the loader's size check. Everything after it already handled 512 banks: the page count is a word, the multiplies fit in 32 bits, and the bank tables and MBC5 handlers form a 9-bit bank number. The second change makes the bank register keep only the bit a real MBC5 stores; the old code kept the whole byte. Before you plan a big change for a limit, find where the limit actually is. The real constraint is memory: a loaded cartridge takes the loader's buffer, a flat copy and a copy of bank pairs, about 16 MB for a 4 MB cartridge. That's fine on a PiStorm; a machine with little Fast RAM may report "out of memory". The 68030 program, which runs only mono Game Boy games, keeps the 2 MB limit.
+
+**Evidence.** In WinUAE, Donkey Kong Country matched the reference in 1,511 of 1,800 frames, and Perfect Dark's intro matched frames 300 to 1,200. Dragonborne DX (4 MB) had already matched 937 of 1,800 frames in an earlier survey, because the engine was sound and only the loader said no. On a PiStorm A1200, Shantae (4 MB) ran and played on RTG and AGA, and its battery save worked. With the switch off, the programs are byte-identical to 2.6.
+
+**Look up.** Switch `HY_ROM8M`, commits af8eba8 and bd51ca0; AmiGameBoy notes `docs/rom8m-log.md`.

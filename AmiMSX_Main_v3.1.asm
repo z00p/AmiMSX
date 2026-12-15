@@ -23,6 +23,13 @@ AHI=1
 	ENDC
 	ENDC
 	ENDC
+	IFD	AHI			; (6.1) RTG display pacing while AHI plays: the
+	IFND	NO_DPACE		; frame shown at the HDMI's refresh (RtgFlip,
+	IFND	DPACE			; AmiMSX_Rtg_v4.asm). -DNO_DPACE: the chipset
+DPACE=1				; paces, as in 6.0.
+	ENDC
+	ENDC
+	ENDC
 
 
 ;	 -----------------------------------------------
@@ -805,9 +812,9 @@ CodeLo:
 VAMOS:
 	JMP	ANEM
 	IFD	TURBOR			; (5.1) the turbo R build ships as "AmiMSX Turbo R"
-	DC.B	"$VER:AmiMSX Turbo R Emulator v6.0 ("
+	DC.B	"$VER:AmiMSX Turbo R Emulator v6.1 ("
 	ELSE
-	DC.B	"$VER:AmiMSX Emulator v6.0 ("
+	DC.B	"$VER:AmiMSX Emulator v6.1 ("
 	ENDC
 	INCLUDE	"buildid.i"		; (4.0) build date and commit (build.sh)
 	DC.B	")",0,0
@@ -1752,6 +1759,9 @@ R9FixX:
 ; ---------------------------------------=> Pone ROM en Slots.
 	ST	FMXMixNew		; (4.7) Power ON / Reset: FMXInit picks the
 					; sound mix again (not on Continue).
+	IFD	FMACC
+	JSR	FmaReset		; (Accurate FM) the chip's reset
+	ENDC
 	CLR.W	DIRCONTI
 	MOVE.L	#BUCLE,DIRCONTI+2
 	MOVE.L	#COPPERN,NEXTCOPP
@@ -10981,6 +10991,10 @@ OUT7D:
 	MOVE.L	A4,FMXRecWP
 O7DRec:
 	ENDC
+	IFD	FMACC			; (Accurate FM) FmaO7D: the register marked
+	JMP	FmaO7D			; written, the write logged for FmaFrame (out
+O7DFa:					; of line: the OUTS jumps reach 32 KB).
+	ENDC
 	MOVE.B	D1,D2
 	MOVE.B	D7C(A3),D1
 	AND.W	#$3F,D1
@@ -12939,6 +12953,9 @@ VioCC:		DC.W	0
 EDGEL0=0
 EDGER0=0
 Act_Adjust:
+	IFD	EDGELOG
+	JSR	EdgeA		; (debug) Lilly edge log
+	ENDC
 	IFD	TRACE
 	TRVLOG	$FD,MidAdj
 	TRVLOG	$FC,TSplit+1
@@ -12951,13 +12968,18 @@ Act_Adjust:
 	ADD.W	#16,D2			; + 4: YJKADJ).
 ActAdjNY:
 
-	MOVE.W	(AdjustBuf,D2.W*4),AdjustX+10
-	MOVE.B	(AdjustBuf+2,D2.W*4),VERPAN+3
-	MOVE.B	(AdjustBuf+2,D2.W*4),VERPAN+7
-	MOVE.B	MaskL,D1		; Mask screen edges (menu): the window
-	ADD.B	D1,VERPAN+3		; MaskL/MaskR narrower (0 when Off).
-	MOVE.B	MaskR,D1
-	SUB.B	D1,VERPAN+7
+	MOVE.W	(AdjustBuf,D2.W*4),AdjPW
+	MOVE.B	(AdjustBuf+2,D2.W*4),D1
+	ADD.B	MaskL,D1		; Mask screen edges (menu): the window
+	MOVE.B	D1,AdjPS		; MaskL/MaskR narrower (0 when Off).
+	MOVE.B	(AdjustBuf+2,D2.W*4),D1
+	SUB.B	MaskR,D1
+	MOVE.B	D1,AdjPE
+	ST	AdjPend			; (6.1) With the early sprite pass (EsPass):
+	TST.B	EsOn			; at its commit after the wait (E1FAcl),
+	BNE.S	ActAdjDef		; with the sprites and the line list.
+	BSR	AdjFlush		; Else now, before the render, as before.
+ActAdjDef:
 
 	TST.B	BandSprOn		; (4.3) A band with sprites on (BANDSHOT):
 	BNE.S	ActAdjSp		; place the overlay as SPRMODE5b/6b draw it
@@ -15763,8 +15785,7 @@ SPR1DBL:	MACRO
 	LEA	SPRIT0+16,A6
 	JSR	IMPSPR2
 	LEA	DIRSPRITES2,A0
-	JSR	SprBeamOK
-	JSR	CREASPRITES
+	JSR	SprSwitch		; (6.1) with the playfield's R#18
 	ST	SprBufB
 	MOVE.W	FMXVbl,SprSwV
 	BRA.S	\@x
@@ -15775,8 +15796,7 @@ SPR1DBL:	MACRO
 	LEA	SPRIT0b+16,A6
 	JSR	IMPSPR2
 	LEA	DIRSPRITES2b,A0
-	JSR	SprBeamOK
-	JSR	CREASPRITES
+	JSR	SprSwitch		; (6.1) with the playfield's R#18
 	SF	SprBufB
 	MOVE.W	FMXVbl,SprSwV
 \@x:
@@ -15792,6 +15812,128 @@ FmUsed:		DC.B	0		; MSX-Music written since Power ON/Reset
 SprSwV:		DC.W	-1		; FMXVbl when the copper was pointed at the
 					; buffer just drawn.
 
+; (6.1) The V9938's R#18 moves the whole picture, sprites included, at once. Here three things
+; show it: the playfield's shift in the copper (Act_Adjust's BPLCON1 and window, AdjP*, at lines
+; 24-25, and the line list's MSX line 0 event at line IniPant: ActCopperLine), the tiles in the
+; bitplanes (drawn live: they show as soon as they are drawn) and the sprite overlay (its buffer,
+; whose pointers the copper loads at line 0, and its position from Act_Adjust). All three must
+; change on the same Amiga frame. Lilly's Saga scrolls 2 dots a frame with R#18, moves its tiles a
+; column every 4 frames and covers its scroll seam with border-colour sprites that follow R#18:
+; the shift a frame from the sprites showed a dark column and part-drawn tiles at the edges
+; (6.0), the shift a frame from the tiles jittered the background by a tile (6.1 Test3).
+; With sprites drawn every frame, Smooth display off and SCREEN 4, the sprite pass (into the
+; buffer not on screen) runs before the wait for the tick (EsPass), in the time the emulation
+; otherwise idles; after the tick, in the vertical blank, E1FAcl writes the shift, the sprite
+; pointers and the line list together, and the tiles are drawn after that, as before.
+; Late frames (no time left before the tick): the commit just before the tiles (RendDbOk).
+; Other modes and settings: the shift and the line list before the render, as in 6.0.
+; AdjFlush: the pending AdjP* into the master copper. Keeps every register.
+AdjFlush:
+	TST.B	AdjPend
+	BEQ.S	AdjFlX
+	SF	AdjPend
+	IFD	EDGELOG
+	JSR	EdgeA			; (debug) Lilly edge log
+	ENDC
+	MOVE.W	AdjPW,AdjustX+10
+	MOVE.B	AdjPS,VERPAN+3
+	MOVE.B	AdjPE,VERPAN+7
+AdjFlX:	RTS
+; SPR1DBL: point the copper at the overlay buffer just drawn (A0 = DIRSPRITES2/2b): in the early
+; pass at the commit (E1FAcl), else now (lines 0-1: SprBeamOK).
+SprSwitch:
+	TST.B	EsOn
+	BEQ.S	SprSwP
+	MOVE.L	A0,EsA0
+	ST	EsSw
+	RTS
+SprSwP:	JSR	SprBeamOK
+	JSR	CREASPRITES
+	IFD	EDGELOG
+	JSR	EdgeS			; (debug) Lilly edge log
+	ENDC
+	RTS
+; Emula1Frame before the wait (and before LrEntry, so LrRead's estimate includes it): the
+; early sprite pass when this pass renders SCREEN 4 on AGA with sprites every frame and Smooth
+; display off. Keeps every register.
+EsPass:
+	TST.B	RtgNow
+	BNE.S	EsPX
+	TST.B	DbOn
+	BNE.S	EsPX
+	CMP.W	#1,DirPrefs+$16
+	BNE.S	EsPX
+	TST.W	Refresh
+	BNE.S	EsPX
+	MOVEM.L	D0-D7/A0-A6,-(SP)
+	LEA	Regs,A3
+	CMP.L	#PRINT4S,RVDP(A3)	; (SCREEN 4: PRINT4S, which runs PRINT4
+	BEQ.S	EsPGo			; with the playfield's tables; the sprite
+	CMP.L	#PRINT4,RVDP(A3)	; pass reads only the sprite tables)
+	BNE.S	EsPR
+EsPGo:	MOVE.B	fps60Dat(A3),EsF60	; (0: the tick passed, a late frame)
+	ST	EsOn
+	SF	EsSw
+	JSR	Act_Adjust
+	LEA	Regs,A3
+	JSR	SPRMODE6
+	SF	EsOn
+	ST	EsDone
+	ST	EsPend
+EsPR:	MOVEM.L	(SP)+,D0-D7/A0-A6
+EsPX:	RTS
+; Emula1Frame after the wait (AGA): the line list. After an early sprite pass the line list
+; goes in with its shift and sprite pointers (EsCommit), in the frame whose picture the tiles
+; will be drawn into: when the wait waited (on time) now, at the tick in the bottom border,
+; since the tiles follow from the top of the next frame; when late, at the render's start
+; (RendDbOk) just before the tiles, as they are drawn into the frame that shows then.
+E1FAcl:
+	TST.B	EsPend
+	BEQ.S	E1FAclN
+	TST.B	EsF60
+	BNE	EsCommit
+	RTS
+E1FAclN:
+	JMP	ActCopperLine
+; The early pass's shift, sprite pointers and line list, outside lines 0 to IniPant+1 (the
+; copper loads the sprite pointers at line 0, the shift at lines 24-25 and the line list's
+; MSX line 0 at line IniPant), so that all three land in one frame. Keeps every register.
+EsCommit:
+	SF	EsPend
+	MOVEM.L	D0-D7/A0-A6,-(SP)
+	TST.B	INTWB
+	BNE.S	EsCmG
+EsCmW:	MOVE.L	$DFF004,D0
+	LSR.L	#8,D0
+	AND.W	#$1FF,D0
+	CMP.W	#IniPant+1,D0
+	BLS.S	EsCmW
+EsCmG:	BSR	AdjFlush
+	TST.B	EsSw
+	BEQ.S	EsCmL
+	SF	EsSw
+	MOVE.L	EsA0,A0
+	JSR	CREASPRITES
+	MOVE.W	FMXVbl,SprSwV
+	IFD	EDGELOG
+	JSR	EdgeS			; (debug) Lilly edge log
+	ENDC
+EsCmL:	JSR	ActCopperLine
+	MOVEM.L	(SP)+,D0-D7/A0-A6
+	RTS
+EsA0:		DC.L	0		; (6.1) the early pass's buffer (DIRSPRITES2/2b)
+EsOn:		DC.B	0		; (6.1) the early sprite pass is running
+EsSw:		DC.B	0		; (6.1) it drew sprites: EsA0 to switch to
+EsDone:		DC.B	0		; (6.1) PRINT4: Act_Adjust and sprites done
+EsPend:		DC.B	0		; (6.1) E1FAcl: commit the early pass
+EsF60:		DC.B	0		; (6.1) fps60Dat at the early pass (0: late)
+		EVEN
+AdjPend:	DC.B	0		; (6.1) AdjP* not yet in the copper
+		EVEN
+AdjPW:		DC.W	$8800		; (6.1) BPLCON1
+AdjPS:		DC.B	$A1		; (6.1) DIWSTRT's and DIWSTOP's low bytes
+AdjPE:		DC.B	$A1
+		EVEN
 ; (4.0) The buffer about to be cleared and drawn was on screen until the
 ; frame start after the last switch: when the emulation runs late (two
 ; renders in one Amiga frame: BigMig now and then, the 030 often) wait for
@@ -15974,6 +16116,7 @@ SISPRASC1f:
 	BEQ	SPR2OFF1f
 
 	SPR1DBL	1f
+	RTS
 SPR2OFF1f:
 	RTS
 
@@ -17625,7 +17768,10 @@ P4NxCop:
 P4NxKeep:
 
 ; -=-=-
+	TST.B	EsDone			; (6.1) done before the wait (EsPass)
+	BNE.S	P4EsA
 	BSR	Act_Adjust
+P4EsA:
 ; -=-=-
 	MOVEQ	#0,D1
 	MOVE.B	MCAGA+10,D1
@@ -17676,12 +17822,18 @@ NoDesbPla4:
 	MOVE.W	#($100),SumaVRAM
 ; (Shared pattern/colour blocks: see TBloque.)
 NoEsTruco2:
+	TST.B	EsDone			; (6.1) drawn before the wait (EsPass)
+	BNE.S	P4EsS
 	BSR	SPRMODE6		; (4.0) Sprites first, then the tiles:
 					; the sprite buffer switch then makes
 					; the frame the playfield shows in
 					; (BigMig: the tile pass ends well into
 					; the next frame).
+P4EsS:
 	PERFMARK
+	IFD	EDGELOG
+	JSR	EdgeT0		; (debug) Lilly edge/jitter log
+	ENDC
 
 	LEA	REGS(PC),A3
 	JSR	RendTabCheck
@@ -21365,6 +21517,7 @@ Emula1Frame:
 	IFD	LAGLOG			; (4.7 lag test build) end of the
 	JSR	LagEntry		; emulated frame: beam and VBlank.
 	ENDC
+	JSR	EsPass			; (6.1) the sprites before the wait
 	IFND	NO_LATEREAD
 	BSR	LrEntry			; (4.7) this frame's emulation time
 	ENDC
@@ -21452,7 +21605,7 @@ DispLg1:
 	JSR	CopLineSafe		; (review R5) nor after a late flip
 	ENDC
 	JSR	BMSPrep			; (4.0) bitmap-pair mode split: the top page
-	JSR	ActCopperLine	; *Z0*
+	JSR	E1FAcl			; *Z0* (6.1: or with the sprites)
 E1FRtgL:
 
 	LEA	Regs(PC),A3
@@ -21603,6 +21756,8 @@ RendRt8:CMP.B	#7,ScrModo(A3)		; never reached VRAM, which is all RTG
 	BNE.S	RendRtF			; shows (F-1 Spirit 3D Special: the
 	JSR	BMSEnd8			; title's text, the race's helmet).
 RendRtF:
+	SF	EsDone			; (6.1) (an early AGA sprite pass is unused)
+	SF	EsPend
 	JSR	RtgFrame
 	BRA.S	RendDone
 RendAga:
@@ -21613,7 +21768,15 @@ RendAga:
 	ADDQ.L	#1,DbStopR		; (debug: stopped by another renderer)
 	JSR	DbStop
 RendDbOk:
+	TST.B	EsPend			; (6.1) a late frame's early sprite pass:
+	BEQ.S	RendEsN			; its shift, sprites and line list just
+	JSR	EsCommit		; before the tiles
+RendEsN:
 	JSR	([RVDP.W,A3])		; Emulaci�n del VDP.
+	IFD	EDGELOG
+	JSR	EdgeT1		; (debug) Lilly edge/jitter log
+	ENDC
+	SF	EsDone			; (6.1) the early sprite pass is used up
 	JSR	BMSPost			; (4.0) pair split: COPPER8P's colours
 	JSR	DdfSync			; (4.1.2) DDFSTRT/STOP follow FMODE
 	TST.B	DbStopCop		; (4.0) Smooth display stopped this frame
@@ -28329,6 +28492,9 @@ TABFRE:
 	DCB.W	$220-$146,224*2
 
 	INCLUDE	"AmiMSX_FM_v4.asm"	; (4.0) MSX-Music by wavetables.
+	IFD	FMACC
+	INCLUDE	"AmiMSX_Fma_v6.asm"	; (6.x) Accurate FM: emu2413's YM2413 per sample.
+	ENDC
 
 
 
@@ -28747,6 +28913,9 @@ SCCP3:	MOVEM.L	(SP)+,D3-D7/A0-A1
 	CNOP	0,8
 ActCopperLine:
 	LEA	Regs,A3
+	IFD	EDGELOG
+	JSR	EdgeL		; (debug) Lilly edge log
+	ENDC
 	IFD	PERF
 	ADDQ.L	#1,AclN			; (perf.bin) rebuilds, and those begun
 	MOVE.L	$DFF004,D0		; while the copper may be running the
@@ -29075,6 +29244,9 @@ ACBl8On:
 BlGbyLn:	DC.W	0		; Line of the last pointer event (AcCoRut).
 
 AcCoRutAdjust:
+	IFD	EDGELOG
+	JSR	EdgeJ		; (debug) Lilly edge log
+	ENDC
 
 ;	CMP.B	#$07,Regs+ScrModo	; �Es Screen 8?
 ;	BEQ.S	AcCoAdjRet
@@ -35456,6 +35628,49 @@ PsxRecE:	DS.B	262144		; writes (frame.W, sample.W, reg, value, 0.W),
 PsxRecEEnd:
 PsxRecO:	DS.B	PSXRECSZ		; output (N.W, then FM, PSG, out words a side)
 PsxRecOEnd:
+	ENDC
+
+	IFD	FMACC
+; --------------------------------
+	SECTION	FMAB,BSS		; (Accurate FM) AmiMSX_Fma_v6.asm
+; --------------------------------
+FmaSave:	DS.L	15
+FmaTab:		DS.L	1		; the FIR table (0: none yet)
+FmaS:		DS.L	1		; step, 16.16 chip samples an output
+FmaP:		DS.L	1		; the next output's position in FmaBuf
+FmaP0:		DS.L	1		; (this frame's, for the record)
+FmaM:		DS.L	1		; chip samples this frame
+FmaK:		DS.L	1		; chip samples made so far
+FmaOut:		DS.L	1
+FmaLp:		DS.L	1
+FmaWrP:		DS.L	1
+FmaClk:		DS.L	1
+FmaT0:		DS.L	1
+FmaLines:	DS.L	1		; (check build) lines the last frame took
+FmaWrF:		DS.B	64		; register written since the chip's reset
+FmaD2:		DS.L	1		; (FmaO7D: D2 kept)
+FmaT:		DS.W	1		; taps
+FmaLc:		DS.W	1
+FmaVP:		DS.W	1
+FmaLn:		DS.W	1
+FmaFlags:	DS.W	1
+FmaLogN:	DS.W	1		; bytes in FmaLog
+FmaOn:		DS.B	1		; Accurate FM playing
+FmaTabOK:	DS.B	1		; OpllInit's tables made
+FmaTitled:	DS.B	1		; FmaTitle changed the window's title
+	CNOP	0,4
+FmaTitleBuf:	DS.B	160		; the window's title with "FM: Accurate"
+FmaLog:		DS.B	8*(FMALOGMAX+1)	; register, value, CurLine, cycles, sample
+FmaWr:		DS.L	FMALOGMAX+64	; the writes made (sample, register, value)
+FmaWrEnd:
+FmaBuf:		DS.W	FMAHIST+FMAMAXM	; history, then the frame's chip samples
+FmaState:	DS.L	(OP_SIZE+3)/4	; the engine (Sound/opll.s)
+	IFD	FMAREC
+FmaRecP:	DS.L	1		; (check build) next byte of FmaRecB
+FmaRecTl:	DS.L	2		; bytes, "FMAR" (perf.bin's last 8)
+FmaRecB:		DS.B	FMARECSZ
+FmaRecBEnd:
+	ENDC
 	ENDC
 
 ; --------------------------------

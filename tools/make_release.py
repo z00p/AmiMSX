@@ -120,7 +120,7 @@ def draw_drawer(label=None):
 
 # (6.0) The drawer's layout as a grid (a tester, 12 Dec 2026: tidy the icon order).
 # Top: the two programs. Then one row per machine, one column per display:
-# MSX presets AGA 030 / AGA / RTG / RTG AHI, the turbo R ones under their
+# MSX presets AGA 030 / AGA / RTG (6.1: no RTG AHI), the turbo R ones under their
 # display (no turbo R AGA 030). Bottom: the guide, Docs and MVD_Files.
 # Icons missing from a build (no turbo R, no guide) are skipped.
 COLS = (55, 175, 295, 415)                     # column centres
@@ -128,9 +128,8 @@ WINDOW = (314, 53, 507, 340)
 LAYOUT = {
     "AmiMSX.info": (19, 8), "AmiMSX Turbo R.info": (239, 8),
     "AGA 030.info": (COLS[0] - 31, 96), "AGA.info": (COLS[1] - 31, 96),
-    "RTG.info": (COLS[2] - 31, 96), "RTG AHI.info": (COLS[3] - 31, 96),
+    "RTG.info": (COLS[2] - 31, 96),
     "Turbo R AGA.info": (COLS[1] - 31, 166), "Turbo R RTG.info": (COLS[2] - 31, 166),
-    "Turbo R RTG AHI.info": (COLS[3] - 31, 166),
     "AmiMSX.guide.info": (COLS[0] - 43, 240), "Docs.info": (COLS[1] - 23, 236),
     "MVD_Files.info": (COLS[2] - 23, 236),
 }
@@ -167,8 +166,7 @@ def main():
         shutil.copy(turbor, os.path.join(d, "AmiMSX Turbo R"))
         shutil.copy(os.path.join(BASE, "Pics", "AmiMSX.info"), os.path.join(d, "AmiMSX Turbo R.info"))
     else:
-        for f in ("Turbo R AGA", "Turbo R AGA.info", "Turbo R RTG", "Turbo R RTG.info",
-                  "Turbo R RTG AHI", "Turbo R RTG AHI.info"):
+        for f in ("Turbo R AGA", "Turbo R AGA.info", "Turbo R RTG", "Turbo R RTG.info"):
             os.remove(os.path.join(d, f))
     for f in ("AmiMSX2.data", "AmiMSX2.mapper", "AmiMSX4.romdb", "AmiMSX4.diskdb"):
         shutil.copy(os.path.join(BASE, f), os.path.join(d, f))

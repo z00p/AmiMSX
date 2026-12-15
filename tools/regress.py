@@ -169,30 +169,26 @@ def winuae_running():
     return "winuae" in out or "arnold-uae" in out
 
 
-def take_lock():
-    """The shared WinUAE lock (memory: winuae-lock-protocol): no WinUAE running and
-    the lock folder made by us. A lock over 30 minutes old with no WinUAE is stale."""
-    said = False
-    while True:
-        if not winuae_running():
-            try:
-                os.mkdir(LOCK)
-                return
-            except FileExistsError:
-                if time.time() - os.path.getmtime(LOCK) > 30 * 60:
-                    print("removing a stale lock (over 30 min, no WinUAE)")
-                    os.rmdir(LOCK)
-                    continue
-        if not said:
-            print(f"{time.strftime('%H:%M:%S')} waiting for the WinUAE lock"); said = True
-        time.sleep(5)
+def take_lock(hold=12):
+    """The shared WinUAE lock (C:\\AMD\\uaelock, since 13 Dec 2026): owner.txt with our token
+    and a 60 s heartbeat, released only with that token; uaelock waits for no WinUAE running
+    and breaks a stale lock itself."""
+    sys.path.insert(0, r"C:\AMD\uaelock")
+    import uaelock
+    tok = uaelock.take_beating("AmiMSX regress", minutes=int(hold) + 15, wait=24 * 60)
+    if not tok:
+        raise SystemExit("no WinUAE lock in 24 hours")
+    _lock_tok[0] = tok
+
+
+_lock_tok = [None]
 
 
 def give_lock():
-    try:
-        os.rmdir(LOCK)
-    except OSError:
-        pass
+    if _lock_tok[0]:
+        import uaelock
+        uaelock.release(_lock_tok[0])
+        _lock_tok[0] = None
 
 
 def run_many(sel, exe, rundir, jobs=1, lock=False, hold=12, done=None):
@@ -216,7 +212,7 @@ def run_many(sel, exe, rundir, jobs=1, lock=False, hold=12, done=None):
     with ThreadPoolExecutor(max(jobs, 1)) as ex:
         while todo:
             if lock:
-                take_lock()
+                take_lock(hold)
             t_held = time.time()
             running = set()
             try:

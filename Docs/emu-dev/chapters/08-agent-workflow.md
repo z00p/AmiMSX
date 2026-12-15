@@ -130,6 +130,18 @@ with these rules:
 
 **Look up.** The coordination file itself (outside the repositories); chapter 06, "Real hardware over the network".
 
+### An orphaned WinUAE, and a lock taken for each run
+
+**Problem.** 14 December 2026: the AmiPCEngine 3.2 regression (140 WinUAE runs, about three hours on its own) waited 25 minutes for a WinUAE that no session was using, then finished only 10 runs in its first 100 minutes.
+
+**Why.** Two separate causes. First, the waiting WinUAE had been started by a subagent of the AmiMSX session, one of three running regression jobs in parallel (`--jobs 3`). The subagent had ended without closing it. The lock tool (by then a script with an owner token and a heartbeat) reported the lock as free with a WinUAE running, and the regression script, correctly, would not start a second WinUAE beside it. Second, once that WinUAE was closed, the regression took the lock for each run and released it after. Another session's queue of 12-minute jobs took the lock in every gap, so the regression's runs of about 75 seconds got one turn in several.
+
+**After.** The session that owned the subagent closed the orphan (never close another session's emulator yourself: ask its owner) and now runs its regressions with `--jobs 1`. The two sessions then agreed in the coordination file that the other would take no more locks until the regression posted a "done" line. The remaining 130 runs finished in under three hours.
+
+**How to apply.** A subagent that starts an emulator closes it before it ends, and its parent checks that it did. A job made of many short runs either holds the lock across the whole series (within the hold limit, in chunks) or agrees a hold with the other sessions in the coordination file. Taking the lock per run is fair, but a queue of long holds will starve it.
+
+**Look up.** The coordination file, 14 December 2026 entries; AmiPCEngine `build/rel32/runreg.sh` (private).
+
 ## Usage budgets and cut-offs
 
 ### Check the plan's usage before launching, and run agents in turn

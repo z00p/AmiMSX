@@ -108,24 +108,6 @@ MJEND	MACRO
 	MSCOUNT	NS_Speed
 	MITEM	MN_JapID		; Japanese Machine (60 Hz)
 	MITEM	MN_Kanji		; Kanji ROM
-	MITEM	MN_EmulationBar0		; ---
-	MITEM	MN_Mix		; Sound Mix (PSG+FM)
-	MSUB	MN_MixClassic		;   Classic
-	MSUB	MN_MixMono		;   Mono
-	MSUB	MN_MixStereo		;   Stereo
-	MSCOUNT	NS_Mix
-	MITEM	MN_Filter		; Audio Filter (less hiss)
-	IFD	AHI
-	MITEM	MN_AhiOut		; Sound Output (6.0)
-	MSUB	MN_AhiPaula		;   Paula
-	MSUB	MN_AhiOn		;   AHI
-	MSCOUNT	NS_AhiOut
-	MITEM	MN_AhiMode		; AHI Mode (6.0)
-	MSUB	MN_AhiNow		;   AHI: <mode name>, a disabled line
-	MSUB	MN_AhiPick		;   Pick AHI Mode...
-	MSUB	MN_AhiAuto		;   Automatic
-	MSCOUNT	NS_AhiMode
-	ENDC
 	MITEM	MN_EmulationBar1		; ---
 	MITEM	MN_Scan		; RTG Scanlines
 	MSUB	MN_ScanOff		;   Off
@@ -146,6 +128,33 @@ MJEND	MACRO
 	MSUB	MN_SetNTSC		;   Menu in NTSC
 	MSCOUNT	NS_ScrMode
 	MICOUNT	NI_Emulation
+
+	MTITLE	MT_Sound		; Sound (6.1: the sound items, out of Emulation)
+	MITEM	MN_Mix		; Sound Mix (PSG+FM)
+	MSUB	MN_MixClassic		;   Classic
+	MSUB	MN_MixMono		;   Mono
+	MSUB	MN_MixStereo		;   Stereo
+	MSCOUNT	NS_Mix
+	IFD	FMACC
+	MITEM	MN_FmaEng		; FM Engine (6.x, -DFMACC)
+	MSUB	MN_FmaTab		;   Tables
+	MSUB	MN_FmaAcc		;   Accurate
+	MSCOUNT	NS_FmaEng
+	ENDC
+	MITEM	MN_Filter		; Audio Filter (less hiss)
+	IFD	AHI
+	MITEM	MN_SoundBar0		; ---
+	MITEM	MN_AhiOut		; Sound Output (6.0)
+	MSUB	MN_AhiPaula		;   Paula
+	MSUB	MN_AhiOn		;   AHI
+	MSCOUNT	NS_AhiOut
+	MITEM	MN_AhiMode		; AHI Mode (6.0)
+	MSUB	MN_AhiNow		;   AHI: <mode name>, a disabled line
+	MSUB	MN_AhiPick		;   Pick AHI Mode...
+	MSUB	MN_AhiAuto		;   Automatic
+	MSCOUNT	NS_AhiMode
+	ENDC
+	MICOUNT	NI_Sound
 
 	MTITLE	MT_Input		; Input
 	MITEM	MN_Joy2		; MSX Joystick 2 in Mouse Port

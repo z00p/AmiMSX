@@ -1,11 +1,11 @@
 @database AmiMSX Emulator.
-@version $VER: AmiMSX.guide 6.0 (12.12.2026)
+@version $VER: AmiMSX.guide 6.1 (15.12.2026)
 @font topaz.font 8
 
 @node MAIN "AmiMSX Emulator."
                         <=------------------------=>
-                           AmiMSX Emulator v6.0
-                          ( 12.12.2026 - Freeware )
+                           AmiMSX Emulator v6.1
+                          ( 15.12.2026 - Freeware )
                         <=------------------------=>
                             for AMIGA computers.
 
@@ -52,41 +52,47 @@ source, with parts of his later v3.2/v3.5 source.  Accuracy comes first.
 game, the AmiMSX settings and your machine:
 https://github.com/z00p/AmiMSX/issues
 
-    - MSX turbo R (5.0):  a Panasonic FS-A1GT with the R800, for
-      fast CPUs, with your own firmware.
+    - MSX turbo R (5.0):  a Panasonic FS-A1GT with its R800 processor,
+      for fast Amigas.  It needs your own copy of the firmware.
       (See @{"MSX turbo R" link TurboR}.)
 
-    - Z80:  POP/RET through ROM, RLD/RRD on ROM, NEG/CPL flags, M1 wait
-      states, LD A,R from emulated time.
+    - Z80:  fixes to instruction results and timing:  POP/RET through
+      ROM, RLD/RRD on ROM, NEG/CPL flags, M1 wait states, and LD A,R
+      from the emulated time.
 
-    - VDP:  sprite collisions, the 5th sprite flag, sprite mode 2 bands,
-      mid-frame splits, transparent copies, LMMC.
+    - VDP (the video chip):  sprite collisions, the fifth-sprite flag,
+      sprite mode 2 bands, changes part-way down the screen,
+      transparent copies and LMMC.
 
-    - MSX2+:  the machine is back, with the V9958 fine scroll (R#27) and
-      left mask (R#25).  (See @{"MSX2 Display Emulation" link Dibuixos}.)
+    - MSX2+:  the machine is back, with the V9958's fine sideways scroll
+      and left-edge mask.  (See @{"MSX2 Display Emulation" link Dibuixos}.)
 
-    - Sound:  MSX-Music (FM) on Amiga channel 3, PSG volume in 3 dB
-      steps; with FM, a Mono or Stereo mix of PSG and FM (4.7).
+    - Sound:  MSX-Music (FM) on Amiga channel 3, and PSG volume in 3 dB
+      steps.  Since 4.7, with FM, a Mono or Stereo mix of PSG and FM.
       (See @{"MSX2 Sound Emulation" link Soroll}.)
 
     - Display:  double-buffered sprites, Smooth display for fast CPUs
-      (in the PiStorm and RTG presets).
+      (in the AGA and RTG presets).
 
-    - Options:  Speed, Use Japanese ID (60 Hz), Kanji ROM, Sound mix
-      (Classic, Mono or Stereo), Sound Output (Paula or AHI), AHI Mode,
-      Audio filter, RTG scanlines.  (See
-      @{"Emulation Menu" link MenuOpt}.)
+    - Emulation menu:  Speed, Japanese Machine (60 Hz), Kanji ROM, RTG
+      Scanlines, RTG Screen Mode.  (See @{"Emulation Menu" link MenuOpt}.)
 
-    - Cartridges:  mapper from a ROM database, 8Kb, 48/64Kb and 4Mb
-      ROMs, flash Konami SCC and ASCII 16K-X cartridges with saves,
-      per-game settings.  (See @{"Cartridges Menu" link MenuCar}.)
+    - Sound menu:  Sound Mix (Classic, Mono or Stereo), FM Engine (Fast
+      or Accurate), Audio Filter, Sound Output (Paula or AHI), AHI Mode.
+      (See @{"Sound Menu" link MenuSnd}.)
+
+    - Cartridges:  the cartridge type (mapper) from a ROM database,
+      8Kb, 48/64Kb and 4Mb ROMs, flash Konami SCC and ASCII 16K-X
+      cartridges with saves, per-game settings.
+      (See @{"Cartridges Menu" link MenuCar}.)
 
     - Disks:  drive B with its own disk image, disk swap with Left Amiga.
       (See @{"Disks Menu" link MenuMVD}.)
 
-    - Five @{"presets" link Presets}: one for a 68030, one for PiStorm and
-      other fast CPUs and one for RTG (the AmiMSX program), and AGA and
-      RTG ones for the MSX turbo R (the AmiMSX Turbo R program).
+    - Five @{"presets" link Presets}.  Three start the AmiMSX program:
+      one for a 68030, one for PiStorm and other fast CPUs, and one for
+      RTG.  Two start AmiMSX Turbo R:  AGA and RTG ones for the MSX
+      turbo R.
 
     The full list is in Docs/CHANGES_4.x.txt.
 
@@ -108,44 +114,46 @@ https://github.com/z00p/AmiMSX/issues
 @{fg highlight}    Presets:
 @{fg text}    --------
 
-    Start AmiMSX from one of the seven preset icons.  Each one has its own
+    Start AmiMSX from one of the five preset icons.  Each one has its own
 settings file, and Save Settings writes to the preset you started.
-RTG AHI and Turbo R RTG AHI (6.0) are the RTG and Turbo R RTG presets
-with Sound Output AHI (see @{"Emulation Menu" link MenuOpt});  on a CPU
-without AHI support they play on Paula.
+Since 6.1 every preset can play its sound through AHI:  pick Sound >
+Sound Output > AHI, then Save Settings to keep it.  Paula is the default
+(see @{"Sound Menu" link MenuSnd}).  The RTG AHI and Turbo R RTG AHI
+presets of 6.0 still work if you kept them.
 
     There are two programs:
 
     AmiMSX           MSX, MSX2 and MSX2+, for every CPU.  The AGA 030,
-                     AGA, RTG and RTG AHI presets start it.
+                     AGA and RTG presets start it.
     AmiMSX Turbo R   the same emulator with the MSX turbo R machine
-                     added.  The Turbo R AGA, Turbo R RTG and Turbo
-                     R RTG AHI presets start it.  It always starts as the turbo R, and
-                     its own settings file is S:AmiMSXTurboR.prefs.
+                     added.  The Turbo R AGA and Turbo R RTG presets
+                     start it.  It always starts as the turbo R, and
+                     keeps its settings in S:AmiMSXTurboR.prefs.
 
-    Why two:  the turbo R support costs speed on every MSX machine, not
-just the turbo R, and on every CPU.  AmiMSX Turbo R runs MSX2 and MSX2+
-games 1 to 5% slower than AmiMSX (measured on a 68030/50), so AmiMSX
+    Why two?  Supporting the turbo R slows down every MSX machine, not
+just the turbo R, on every CPU:  AmiMSX Turbo R runs MSX2 and MSX2+
+games 1 to 5% slower than AmiMSX (measured on a 68030/50).  So AmiMSX
 leaves the turbo R out.  Use AmiMSX Turbo R for turbo R software.  (See
-@{"MSX turbo R" link TurboR}.)  In 5.0 the programs were AmiMSX (with the
-turbo R) and AmiMSX030 (without it).
-Until 4.8 the presets were called AmiMSX 030, AmiMSX PiStorm and
-AmiMSX RTG.
+@{"MSX turbo R" link TurboR}.)
+
+    In 5.0 the programs were AmiMSX (with the turbo R) and AmiMSX030
+(without it).  Until 4.8 the presets were called AmiMSX 030, AmiMSX
+PiStorm and AmiMSX RTG.
 
 @{fg highlight}    <*> AGA 030:
 @{fg text}    ------------
 
-    The low-spec target:  an A1200 or similar with a 68030 at 50Mhz and
-Fast memory.  PSG, PAL, sprites every frame.  The 68030 profile is for
-MSX and MSX2 games:  MSX2+ and turbo R games are too heavy for it (use
-the AGA or RTG preset on a fast CPU).
+    For an A1200 or similar with a 68030 at 50MHz and Fast memory, the
+smallest setup AmiMSX is made for.  PSG sound, PAL, sprites every frame.
+It is for MSX and MSX2 games:  MSX2+ and turbo R games are too heavy for
+it (use the AGA or RTG preset on a fast CPU).
 
 @{fg highlight}    <*> AGA:
 @{fg text}    --------
 
-    PiStorm (Emu68), BigMig and other fast CPUs.  PSG+FM, Display
-[Auto] (60 Hz games in NTSC, at full speed), Use Japanese ID (60 Hz),
-Audio filter and Smooth display.
+    For PiStorm (Emu68), BigMig and other fast CPUs.  PSG+FM, Display
+set to Auto (60 Hz games run in NTSC, at full speed), Japanese Machine
+(60 Hz), Audio Filter and Smooth display.
 
 @{fg highlight}    <*> RTG:
 @{fg text}    --------
@@ -153,30 +161,31 @@ Audio filter and Smooth display.
     The AGA preset on a Picasso96 (RTG) screen, such as the PiStorm's
 HDMI output:  every MSX dot is 2x2 pixels (960x540 is an exact 2x on a
 1080p display), the menu is drawn at double height, and every second row
-is 50% darker (scanlines).  SCREEN 0 (40 and 80 columns) and 1 to 8 are
-drawn on RTG, the MSX2 boot animation and screens split between two
-modes (Manbow 2's title) included.  SCREEN 5 and 7 need "100% Refresh in
-Screen Changes" on (the default); without it those frames go to the
-Amiga's own video output, and the RTG screen keeps its last picture
-(black after a second).  On a screen under 544x460 (1x picture) SCREEN 6,
-7 and 80-column text show every other dot.  Needs Picasso96 and a 16 or
-32-bit mode.
+is 50% darker (scanlines).  SCREEN 0 (40 and 80 columns) and SCREEN 1 to
+8 are drawn on RTG, including the MSX2 boot animation and screens split
+between two modes (Manbow 2's title).  SCREEN 5 and 7 need "100% Refresh
+in Screen Changes" on, which is the default.  With it off, those frames
+go to the Amiga's own video output, and the RTG screen keeps its last
+picture, then goes black after a second.  On a screen smaller than
+544x460 the picture is shown at 1x, and SCREEN 6, 7 and 80-column text
+show only every other dot.  It needs Picasso96 and a 16 or 32-bit screen
+mode.
 
 @{fg highlight}    <*> Turbo R AGA and Turbo R RTG:
 @{fg text}    --------------------------------
 
     The AGA and RTG presets with the MSX turbo R machine, for PiStorm and
-BigMig;  they start AmiMSX Turbo R.  The turbo R needs its firmware (see
-@{"MSX turbo R" link TurboR});  without it the MSX2+ runs.
+BigMig.  They start AmiMSX Turbo R.  The turbo R needs its firmware (see
+@{"MSX turbo R" link TurboR}).  Without it, the MSX2+ runs instead.
 
 @{fg highlight}    <*> ToolType RTG:
 @{fg text}    -----------------
 
-    Shows the MSX and the menu on a Picasso96 screen.  On a 1920x1080
-Picasso96 mode (else 1280x720) the menu opens at that size, with a large
-font, redrawn pictures and title bar gadgets to match;  without those
-modes at double height.  The line Menu = Classic in a text file
-AmiMSX.config in AmiMSX's drawer gives the menu as before.
+    Shows the MSX and the menu on a Picasso96 screen.  With a 1920x1080
+Picasso96 mode (or else 1280x720) the menu opens at that size, with a
+large font, redrawn pictures and title bar gadgets to match.  Without
+those modes it opens at double height.  For the old menu, put the line
+Menu = Classic in a text file called AmiMSX.config in AmiMSX's drawer.
 
 @{fg highlight}    <*> ToolType RTGMODE=<mode>:
 @{fg text}    ----------------------------
@@ -186,29 +195,30 @@ default) lets AmiMSX pick:  960x540 (an exact 2x on a 1080p display),
 then the smallest mode that holds the picture at 2x, then one that holds
 it at 1x, 16-bit before 32-bit.  RTGMODE=800x600 takes the mode of that
 size, RTGMODE=$50041100 the mode with that ID (hex).  The mode has to
-be 16 or 32-bit.  RTGMODE= wins over the mode saved in the settings (see
-Emulation > RTG Screen Mode);  a mode that won't open gives the
-automatic one.
+be 16 or 32-bit.  RTGMODE= is used instead of the mode saved in the
+settings (see Emulation > RTG Screen Mode).  If the mode won't open,
+AmiMSX picks one automatically.
 
 @{fg highlight}    <*> ToolType AHIMODE=<mode>:
 @{fg text}    ----------------------------
 
-    Sound Output and the AHI mode for this run, over the settings (see
-Emulation > Sound Output and AHI Mode).  AHIMODE=OFF plays on Paula.
-AHIMODE=AUTO plays through AHI in the default mode set in AHI Prefs.
-AHIMODE=$001A0000 (or 0x001A0000) plays through AHI in the mode with
-that ID (hex);  a mode that is gone gives the saved mode, then the
-default one.  AHI still needs RTG, a 68040 or 68060 and Sound Mix Mono
-or Stereo.  A choice made in the menu replaces the word until AmiMSX
-quits.
+    Sets Sound Output and the AHI mode for this run, in place of the
+saved settings (see Sound > Sound Output and AHI Mode).  AHIMODE=OFF
+plays on Paula.  AHIMODE=AUTO plays through AHI in the default mode set
+in AHI Prefs.  AHIMODE=$001A0000 (or 0x001A0000) plays through AHI in
+the mode with that ID (hex).  If that mode is no longer there, AmiMSX
+uses the saved mode, or failing that the default one.  AHI still needs
+a 68040 or 68060 and Sound Mix Mono or Stereo.  A choice made in the
+menu replaces the word until AmiMSX quits.
 
 @{fg highlight}    <*> ToolType SCANLINES=<n>:
 @{fg text}    ---------------------------
 
-    With RTG:  every second row of the picture n% darker (0 to 90;
-SCANLINES alone is 50).  SCANLINES=blendlight, blend or blendstrong
-chooses blended scanlines instead.  The ToolType is used while the
-settings file has no scanline choice saved (see Emulation > RTG Scanlines).
+    With RTG:  makes every second row of the picture n% darker (0 to
+90).  SCANLINES on its own means 50.  SCANLINES=blendlight, blend or
+blendstrong chooses blended scanlines instead.  The ToolType is only
+used until a scanline choice is saved in the settings file (see
+Emulation > RTG Scanlines).
 
 @{fg highlight}    <*> ToolType PREFS=<file>:
 @{fg text}    --------------------------
@@ -223,53 +233,60 @@ drawer.  Without it, AmiMSX uses S:AmiMSX2.prefs.
            [PREFS=<file>] [B=<disk>] [R2=<cartridge>] [RTGMODE=<mode>]
            [AHIMODE=<mode>]
 
-    game       the first word that isn't one of these, or a "quoted"
-               name (with spaces).  A .dsk goes into drive A, a .cas
-               into the cassette (Load Tape File's format), anything
-               else into cartridge Slot 1.  It is loaded as the menu
-               would load it and powered on at once.
-    AGA / RTG  the display for this run, over the RTG ToolType.
-    ONEGAME    leaving the game (Help) quits AmiMSX, so you go straight
-               back to the launcher.  A game that can't be loaded shows
-               the error, then quits.
+    game       the first word that isn't one of the others, or a name
+               in quotes if it has spaces.  A .dsk goes into drive A, a
+               .cas into the cassette (the format Load Tape File
+               takes), anything else into cartridge Slot 1.  It is
+               loaded as the menu would load it, then the MSX is
+               powered on at once.
+    AGA / RTG  the display for this run, in place of the RTG ToolType.
+    ONEGAME    leaving the game with Help quits AmiMSX, so you go
+               straight back to the launcher.  If the game can't be
+               loaded, AmiMSX shows the error, then quits.
     MENU       load the game but stay in the menu.
     PROFILE=   030 uses the AGA 030 preset's settings file, FAST the AGA
-               preset's (the RTG preset's on RTG), AUTO is FAST on a
-               68040 or 68060 and 030 otherwise.  The files are taken
+               preset's (the RTG preset's on RTG), and AUTO picks FAST
+               on a 68040 or 68060 and 030 otherwise.  The files are taken
                from AmiMSX's drawer.
                PROFILE=030 in AmiMSX Turbo R uses the AGA 030
                settings in AmiMSX Turbo R itself.
-    PREFS=     the settings file (P= also works); it wins over PROFILE.
-               Without PREFS or PROFILE, S:AmiMSX2.prefs as before.
-    B=         drive B's disk image.  R2= a cartridge for Slot 2.
+    PREFS=     the settings file (P= also works).  If it is given,
+               PROFILE= is ignored.  With neither, AmiMSX uses
+               S:AmiMSX2.prefs as before.
+    B=         a disk image for drive B.
+    R2=        a cartridge for Slot 2.
     RTGMODE=   the RTG mode for play (see ToolType RTGMODE=).
     AHIMODE=   Sound Output and the AHI mode (see ToolType AHIMODE=).
 
-    Words are in any case, and KEY=value or KEY value both work.
+    Words can be in upper or lower case, and KEY=value and KEY value
+both work.
 
     For example:
       AmiMSX "Work:MSX/Space Manbow.rom" RTG ONEGAME PROFILE=FAST
 
-    A game's project icon whose default tool is AmiMSX (with its full
-path) works the same way.  Its ToolTypes may hold AGA, ONEGAME, MENU and
+    A game's project icon works the same way if its default tool is
+AmiMSX (with the full path).  Its ToolTypes can hold AGA, ONEGAME, MENU and
 PROFILE= as well as RTG, SCANLINES, RTGMODE, AHIMODE and PREFS.
 
     AmiMSX Turbo R takes the same words.  In a Shell or a script, put its
 name in quotes:
       "AmiMSX Turbo R" "Work:MSX/Turbo R/STG.dsk" PREFS="Turbo R AGA"
 
-    Before the game starts, AmiMSX waits (up to about a second) until no
-key, mouse button or fire button is held, so the Return or click that
-started it in the launcher doesn't stay pressed in the game.  If RTG was
-asked for but isn't available, the menu window's title says "RTG not
-available: AGA".
+    Before the game starts, AmiMSX waits up to about a second for all
+keys, mouse buttons and fire buttons to be let go, so the Return or
+click that started it in the launcher doesn't stay pressed in the game.
+If RTG was asked for but isn't available, the menu window's title says
+"RTG not available: AGA".
 
-    Return codes (for scripts and launchers):  0 normal, 5 ran with a
-fallback (RTG asked for but not available, the PROFILE's settings
-file not there, or the turbo R machine in the settings without its
-firmware, so the MSX2+ ran), 10 the game could not be loaded (with
-ONEGAME), 20 AmiMSX can't run on this Amiga (no 68020, no screen or
-window, a missing library).
+    Return codes, for scripts and launchers:
+
+      0   normal.
+      5   ran with a fallback:  RTG was asked for but isn't available,
+          the settings file for PROFILE= isn't there, or the turbo R
+          machine in the settings had no firmware, so the MSX2+ ran.
+      10  the game could not be loaded (with ONEGAME).
+      20  AmiMSX can't run on this Amiga (no 68020, no screen or
+          window, or a missing library).
 
 @endnode
 
@@ -409,7 +426,7 @@ THIS SOFTWARE...
 @{fg highlight}    <*>  Minimal Requirements:
 @{fg text}    --------------------------
 
-    - AMIGA computer with AGA chipset  (On ECS AmiMSX warns first.)
+    - AMIGA computer with AGA chipset  (on ECS, AmiMSX warns first)
     - MC68030+
     - AmigaOS 3.0+
     - DEVS:mfm.device           (For DiskDrives emulation)
@@ -422,19 +439,20 @@ THIS SOFTWARE...
 @{fg highlight}    <*>  Recommended:
 @{fg text}    -----------------
 
-    - MC68030 at 50Mz with 32-bit Fast memory  (the "AGA 030" preset,
+    - MC68030 at 50MHz with 32-bit Fast memory  (the "AGA 030" preset,
       for MSX and MSX2 games)
 
     - PiStorm (Emu68), BigMig or another fast CPU for MSX-Music (FM),
       60 Hz games at full speed and Smooth display  (the "AGA" preset)
 
     - For the RTG preset:  Picasso96 and a 16 or 32-bit screen mode of at
-      least 544x460  (960x540 on a 1080p display), and a fast CPU
+      least 544x460  (960x540 is best on a 1080p display), and a fast CPU
 
     - For the MSX turbo R:  a fast CPU and the FS-A1GT firmware,
       which is not included  (see @{"MSX turbo R" link TurboR})
 
-    A stock 68020 A1200 runs AmiMSX, but slowly.  (See @{"Presets" link Presets}.)
+    A stock 68020 A1200 runs AmiMSX, but slowly.
+(See @{"Presets" link Presets}.)
 
 @endnode
 
@@ -451,6 +469,7 @@ THIS SOFTWARE...
 
                           @{"Project Menu          " link MenuPro}
                           @{"Emulation Menu        " link MenuOpt}
+                          @{"Sound Menu            " link MenuSnd}
                           @{"Input Menu            " link MenuInp}
                           @{"Disks Menu            " link MenuMVD}
                           @{"Cartridges Menu       " link MenuCar}
@@ -527,67 +546,155 @@ settings.
 waits for the Amiga's frame timer.  If the Amiga can't finish a frame in
 time, the game slows down.  This is the one to use.
 
-    - Overclock +10%, +25% and +50%:  run extra Z80 lines after the visible
-picture, up to that share of the frame's lines (rounded down to whole lines:
-31/26, 78/65 or 156/131 lines in PAL/NTSC).  The Amiga's frame timer still
-sets the frame rate, and the extra work stops when the timer comes or the
-cap is reached.  Games that slow down when the screen gets busy, even on a
-real MSX, slow down less.
+    - Overclock +10%, +25% and +50%:  after the visible picture, the
+Z80 runs extra lines, up to that share of the frame's lines (31/26, 78/65
+or 156/131 lines in PAL/NTSC, rounded down).  The Amiga's frame timer
+still sets the frame rate:  the extra work stops when the timer comes
+round or the limit is reached.  Games that slow down when the screen
+gets busy, even on a real MSX, slow down less.
 
-    - Overclock (Max):  [Fast CPU]  like the capped settings, but without a
-line cap: whatever time is left in a frame goes on extra Z80 code.  The
-Amiga never rests, and on an Amiga with no time to spare it changes nothing.
+    - Overclock (Max):  [Fast CPU]  like the settings above, but with no
+limit:  whatever time is left in a frame goes on extra Z80 code.  The
+Amiga never rests, and on an Amiga with no time to spare it makes no
+difference.
 A program that measures the Z80 will see a faster machine.
 
     - No Limit:  [Turbo Mode]  AmiMSX doesn't wait for the frame timer, so
-games run as fast as the Amiga can take them, and their music with them.
+games run as fast as the Amiga can run them, music included.
 Too fast to play on a fast CPU:  it's for skipping intros and long loads.
 
 @{fg highlight}    <*> Japanese Machine (60 Hz):  [Use Japanese ID (60 Hz)]
 @{fg text}    --------------------------------------------------------
 
-    The BIOS reports a Japanese machine and starts at 60 Hz, as the
-machines most games were written for.  With Display [Auto] the
-display follows.  Off:  an international machine at 50 Hz.  It applies to
-MSX, MSX2 and MSX2+.
+    The BIOS reports a Japanese machine and starts at 60 Hz, like the
+machines most games were written for.  With Display set to Auto, the
+Amiga display follows.  Off:  an international machine at 50 Hz.  It
+applies to MSX, MSX2 and MSX2+.
 
-    MSX2 (6.0):  the MSX2 BIOS is a European one and set the VDP to 50 Hz
-itself, so until 5.9 MSX2 games ran at 50 Hz with this option on.  Now
-the option makes it a Japanese MSX2 at 60 Hz too, so games run at
-Japanese speed.  Untick it for European 50 Hz games.  The MSX2+ was
-already Japanese and is unchanged.
+    MSX2 (6.0):  the MSX2 BIOS is a European one and sets the video chip
+to 50 Hz itself, so up to 5.9 MSX2 games ran at 50 Hz even with this
+option on.  Since 6.0 the option makes it a Japanese MSX2 at 60 Hz too,
+so games run at Japanese speed.  Untick it for European 50 Hz games.
+The MSX2+ was already Japanese and is unchanged.
 
 @{fg highlight}    <*> Kanji ROM:
 @{fg text}    --------------
 
-    Emulates MSX Kanji ROM.
+    Emulates the MSX Kanji ROM.
 
-    The turbo R machine has its own kanji ROM, JIS level 1 and level 2,
-whatever this option says:  the font file Roms/fs-a1gt_kanjifont.rom
-(the FS-A1GT's 256 KB font, as openMSX names it), next to the firmware.
-It is optional:  without it kanji characters come out blank.  (See
+    The turbo R machine always has its own kanji ROM (JIS level 1 and
+level 2), whatever this option says.  It is the font file
+Roms/fs-a1gt_kanjifont.rom next to the firmware:  the FS-A1GT's 256 KB
+font, under the name openMSX uses.  It is optional:  without it kanji
+characters come out blank.  (See
 @{"MSX turbo R" link TurboR}.)
+
+@{fg highlight}    <*> RTG Scanlines:
+@{fg text}    ------------------
+
+    With the RTG preset (see @{"Presets" link Presets}):
+
+    - Off:  no scanlines.
+
+    - Hard 25%, Hard 50%, Hard 75%:  every second row of the 2x picture
+that much darker.
+
+    - Blended light, Blended, Blended strong:  the row between two lines
+is the mix of the two lines, 25%, 50% or 75% darker, as in the Arnold
+emulator:  softer than hard scanlines on a big display.  Needs the 2x
+picture (a 1x screen gets hard scanlines) and about 230Kb more memory.
+
+    Hard scanlines cost a little CPU time, as each changed row is built a
+second time from the dimmed colours.  Blended costs more, as the rows in
+between are worked out as well.  Off is the fastest.  They are there for
+the look of the picture:  Hard for a sharp old monitor, Blended on a big
+display.
+
+    The choice takes effect at the next Continue or Power ON, and Save
+Settings keeps it.  Until a choice is saved, the icon's SCANLINES
+ToolType is used, or Off without one.  The item is greyed when AmiMSX is
+not on RTG.
+
+@{fg highlight}    <*> RTG Screen Mode:
+@{fg text}    --------------------
+
+    The Picasso96 screen mode the games play in.  The first line shows
+the mode the next game uses, such as "RTG 960x540 (auto)" when AmiMSX
+picked it itself.
+
+    - Pick Mode...:  a screen mode requester with the modes AmiMSX can
+use (16 or 32-bit).
+
+    - Automatic:  back to AmiMSX's own pick (see ToolType RTGMODE=).
+
+    A new mode applies at the next Power ON or Continue, and Save
+Settings keeps it.  The RTGMODE= ToolType or word is used instead of
+the saved mode.  If a mode won't open, AmiMSX picks one automatically.
+The item is greyed when AmiMSX is not on RTG ("RTG not in use").
+
+@{fg highlight}    <*> Amiga Video:  [Screen mode]
+@{fg text}    -------------------------------
+
+    For the Amiga's own video output (not RTG):
+
+    - Menu in PAL (5), Menu in NTSC (6):  switch the menu screen now.
+
+    On quitting, AmiMSX always puts back the Amiga's own display timing
+(PAL on a PAL machine).  [Screen Mode on Exit is gone, and an old
+setting of it in a settings file is ignored.]
+
+@{fg highlight}    <*> Settings no longer on the menu:
+@{fg text}    -----------------------------------
+
+    Since 4.7 these are set by the presets or a game's own settings,
+and settings files from earlier versions keep what they had:
+
+    - Smooth Display:  SCREEN 4 double-buffered, so each frame is shown
+complete (about 90Kb more Chip memory).  On in the AGA and RTG
+presets, off in the AGA 030 preset.
+
+    - Mask Screen Edges:  Off, the whole picture as openMSX shows it.  A
+game's settings saved with 8 or 16 dots still hide that many dots at
+each side.
+
+    - Compatibility:  Sprites a Frame Late off, Full Redraw on Mode
+Change on.
+
+    VDP Always Ready is gone (5.3):  the VDP's ready flag now behaves
+as on the real chip, and the setting in older settings files is
+ignored.
+
+@endnode
+
+@node MenuSnd "AmiMSX Emulator."
+
+@{fg highlight}    Sound menu:
+@{fg text}    -----------
+
+    New in 6.1:  these settings were in the Emulation menu before.
 
 @{fg highlight}    <*> Sound Mix:  Classic / Mono / Stereo
 @{fg text}    ---------------------------------------
 
-    How the PSG, and the FM with Sound chip PSG+FM or FM lite, reach the
-speakers.  (Sound chip PSG too since 5.4; before, PSG+FM only.)
+    How the PSG, and the FM when Sound chip is PSG+FM or FM lite, reach
+the speakers.  Since 5.4 it works with Sound chip PSG too (before, PSG+FM
+only).
 
     Classic:  the PSG plays on Amiga channels 0-2 and the FM on channel 3,
-as in 4.6.  With Sound chip SCC or SCC+, the SCC has the four Amiga
-channels and the PSG is not played.  The FM comes from the left speaker only, and with FM the
-PSG's noise (drums, explosions) is lost.  A PSG channel whose tone is
-off is silent, so digitised sound played through the PSG's volumes
-(Puzzle Mania XXXL) is not heard.  The least CPU time.
+as in 4.6.  With Sound chip SCC or SCC+, the SCC uses all four Amiga
+channels and the PSG is not played.  The FM comes from the left speaker
+only, and with FM the PSG's noise (drums, explosions) is lost.  A PSG
+channel whose tone is off is silent, so digitised sound played through
+the PSG's volumes (Puzzle Mania XXXL) is not heard.  It takes the least
+CPU time.
 
     Mono:  the PSG is made in software, noise included, and mixed with the
 FM at the MSX's own balance into one 14-bit stream, played in the centre
 of both speakers.  A channel whose tone and noise are off gives its
 volume as a steady level, as on the real PSG, so digitised sound through
-the volumes is heard.  The volume follows the music on its own, in 1.5 dB
-steps: it is set from each frame before it plays and comes down just before
-a loud note, so peaks are not squashed (5.4).
+the volumes is heard.  The volume adjusts itself to the music in 1.5 dB
+steps (5.4):  it is set from each frame before the frame plays, and comes
+down just before a loud note, so peaks are not squashed.
 
     Stereo:  as Mono, with the PSG's channels spread a little: A to the
 left, B in the centre, C to the right.  The FM stays in the centre.
@@ -596,16 +703,33 @@ left, B in the centre, C to the right.  The FM stays in the centre.
 all five SCC voices in software, in tune, and mix them with the PSG in
 the centre, so Konami SCC games play their PSG drums and effects too.
 
-    Without a setting saved, fast CPUs (68040/68060, or the PiStorm preset)
+    Without a setting saved, fast CPUs (68040/68060, or the AGA preset)
 get Mono and the others Classic.  Mono and Stereo need much more CPU
-time than Classic: on a 68030 at 50 Mhz, Lilly's Saga drops from about
+time than Classic:  on a 68030 at 50MHz, Lilly's Saga drops from about
 87% to 72% speed, and with Sound chip SCC Space Manbow drops from about
 92% to 75% (Nemesis 2 and Salamander stay at full speed).  They are for
-PiStorm and other fast CPUs.  With Sound
-chip PSG there are no FM voices to make, so the mix costs less.
+PiStorm and other fast CPUs.  With Sound chip PSG there are no FM voices
+to make, so the mix costs less.
 
     A change takes effect at the next Power ON or Reset.  Continue keeps
 the mix the game started with.
+
+@{fg highlight}    <*> FM Engine:  Fast / Accurate
+@{fg text}    -------------------------------
+
+    How the FM (MSX-Music, YM2413) is made, with Sound chip PSG+FM.
+
+    Fast:  FM made from wavetables, as in 4.0 to 6.0.  It takes little
+CPU time, and it is the default.
+
+    Accurate (6.1):  the FM is worked out sample by sample, as the real
+chip does it, with its own envelopes, the rhythm sounds and the MSX's
+filter after the chip, so FM music sounds as it does on an MSX.  It needs a
+68040 or 68060 (on a PiStorm it takes about a fifth of a 60 Hz frame).
+On slower CPUs the item is greyed and Fast plays.
+
+    A change takes effect at the next Power ON or Continue, and Save
+Settings keeps it.
 
 @{fg highlight}    <*> Audio Filter (less hiss):
 @{fg text}    -----------------------------
@@ -623,16 +747,15 @@ from the FM and PSG sound.  The power LED stays lit.
     AHI:  the Sound Mix (the PSG, the SCC and the FM, and the turbo R's
 PCM) is made at 48 kHz instead of Paula's 15.6 kHz and played through
 AHI, on an AHI sound card or the PiStorm's HDMI audio:  cleaner sound,
-with less of the high hiss and whistle.  The OS keeps
-running while a game plays, in the gap at the end of each frame, so the
-AHI driver can do its work.
+with less of the high hiss and whistle.  While a game plays, AmigaOS
+keeps running in the gap at the end of each frame, so the AHI driver can
+do its work.
 
-    AHI needs the RTG screen, a 68040 or 68060, Sound Mix Mono or Stereo
-and ahi.device (version 4 or later) with a mode that plays at 48 kHz.
-On AGA or a 68030 the item is greyed and Paula plays.  In 6.0 AHI works
-on the RTG screen only;  AHI on the AGA screen is planned.  When AHI
-can't be used for a game, Paula plays it, and after the game the menu's
-title bar says what the sound played on:
+    AHI needs a 68040 or 68060, Sound Mix Mono or Stereo and ahi.device
+(version 4 or later) with a mode that plays at 48 kHz.  On a 68030 the
+item is greyed and Paula plays.  When AHI can't be used for a game,
+Paula plays it, and after the game the menu's title bar says what the
+sound played on:
 
     Sound: AHI: <mode name>                  AHI played.
     Sound: Paula (AHI needs Sound Mix Mono or Stereo)
@@ -649,13 +772,26 @@ title bar says what the sound played on:
                                              bursts and dropped out.
 
     The choice takes effect at the next Power ON or Continue, and Save
-Settings keeps it.  The AHIMODE= ToolType or word wins over it (see
-ToolType AHIMODE=).
+Settings keeps it.  The AHIMODE= ToolType or word is used instead
+(see ToolType AHIMODE=).
 
-    Known issues:  turbo R games are CPU-bound in heavy scenes on a
-PiStorm, so the frame rate dips there, with AHI as with Paula.  The
-driver can run short of sound now and then;  these underruns are not
-audible.
+    AHI on the AGA screen (6.1) is untested.  With the PiStorm's HDMI
+sound (Emu68 HDMI modes) it's only heard if the AGA picture also goes
+out through that HDMI;  other AHI drivers (WinUAE, sound cards) play as
+normal.  If you pick AHI on the AGA screen with an Emu68 HDMI mode, a
+requester tells you this.
+
+    On the RTG screen with AHI (6.1), a 60 Hz game is timed by the
+display rather than by the Amiga's chipset:  each frame is shown at the
+display's next refresh, so on a 60 Hz HDMI screen no frame is shown
+twice (the chipset's 60 Hz is 59.5 on a PAL Amiga).  AmiMSX checks the
+display's rate when the game screen opens, and only does this on a
+60 Hz display.  50 Hz games, Paula and the AGA screen are timed as
+before.
+
+    Known issues:  on a PiStorm, busy scenes in turbo R games take all
+the CPU time, so the frame rate dips there, with AHI as with Paula.  The
+AHI driver can run short of sound now and then, but you can't hear it.
 
 @{fg highlight}    <*> AHI Mode:
 @{fg text}    -------------
@@ -674,82 +810,10 @@ out in games.  Use the low-latency mode;  Automatic picks it unless AHI
 Prefs says otherwise.
 
     A new mode applies at the next Power ON or Continue, and Save
-Settings keeps it.  The AHIMODE= ToolType or word wins over the saved
-mode.  A saved mode that is gone (another card) gives the default one.
-Greyed with Sound Output.
-
-@{fg highlight}    <*> RTG Scanlines:
-@{fg text}    ------------------
-
-    With the RTG preset (see @{"Presets" link Presets}):
-
-    - Off:  no scanlines.
-
-    - Hard 25%, Hard 50%, Hard 75%:  every second row of the 2x picture
-that much darker.
-
-    - Blended light, Blended, Blended strong:  the row between two lines
-is the mix of the two lines, 25%, 50% or 75% darker, as in the Arnold
-emulator:  softer than hard scanlines on a big display.  Needs the 2x
-picture (a 1x screen gets hard scanlines) and about 230Kb more memory.
-
-    Hard scanlines cost a little CPU time (each changed row is built a
-second time from the dimmed colours); Blended costs more, as the rows between
-are worked out as well.  Off is the fastest.  They are there for the look
-of the picture:  Hard for a sharp old monitor, Blended on a big display.
-
-    The choice takes effect at the next Continue or Power ON, and Save
-Settings keeps it.  Until a choice is saved, the SCANLINES ToolType of
-the icon is used (Off without it).  Greyed when AmiMSX is not on RTG.
-
-@{fg highlight}    <*> RTG Screen Mode:
-@{fg text}    --------------------
-
-    The Picasso96 screen mode the games play in.  The first line shows
-the mode the next game uses, such as "RTG 960x540 (auto)" when AmiMSX
-picked it itself.
-
-    - Pick Mode...:  a screen mode requester with the modes AmiMSX can
-use (16 or 32-bit).
-
-    - Automatic:  back to AmiMSX's own pick (see ToolType RTGMODE=).
-
-    A new mode applies at the next Power ON or Continue, and Save
-Settings keeps it.  The RTGMODE= ToolType or word wins over the saved
-mode.  A mode that won't open gives the automatic one.  Greyed when
-AmiMSX is not on RTG ("RTG not in use").
-
-@{fg highlight}    <*> Amiga Video:  [Screen mode]
-@{fg text}    -------------------------------
-
-    For the Amiga's own video output (not RTG):
-
-    - Menu in PAL (5), Menu in NTSC (6):  switch the menu screen now.
-
-    On quitting, AmiMSX always puts back the Amiga's own display timing
-(PAL on a PAL machine).  [Screen Mode on Exit is gone; an old setting of it
-in a settings file is ignored.]
-
-@{fg highlight}    <*> Settings no longer on the menu:
-@{fg text}    -----------------------------------
-
-    Since 4.7 these are set by the presets or a game's own settings,
-and settings files from earlier versions keep what they had:
-
-    - Smooth Display:  SCREEN 4 double-buffered, so each frame is shown
-complete (about 90Kb more Chip memory).  On in the PiStorm and RTG
-presets, off in the 030 preset.
-
-    - Mask Screen Edges:  Off, the whole picture as openMSX shows it.  A
-game's settings saved with 8 or 16 dots still hide that many dots at
-each side.
-
-    - Compatibility:  Sprites a Frame Late off, Full Redraw on Mode
-Change on.
-
-    VDP Always Ready (TR bit) is gone (5.3): the VDP's TR bit now
-behaves as the real chip's, and the setting in older settings files is
-ignored.
+Settings keeps it.  The AHIMODE= ToolType or word is used instead of
+the saved mode.  If the saved mode is no longer there (after a change
+of sound card, say), the default one is used.  The item is greyed
+whenever Sound Output is.
 
 @endnode
 
@@ -774,19 +838,19 @@ port some games will not work well.
 @{fg text}    -------------------------------
 
     [JoyPort 2 (Joystick) Pad / JoyPort 1 (Mouse port) Pad]  What is
-plugged into each Amiga port:  Standard (2 buttons), the plain joystick
-read, CD32 Pad, or KTRL CD32+.  With CD32 Pad the port is read with the
-CD32 protocol every frame (there is no auto-detection:  it failed on real
-pads and adapters):  red = MSX firebutton 1, blue = firebutton 2,
+plugged into each Amiga port:  Standard (2 buttons, read as a plain
+joystick), CD32 Pad, or KTRL CD32+.  With CD32 Pad the port is read with
+the CD32 protocol every frame:  red = MSX firebutton 1, blue = firebutton 2,
 yellow = Space, green = M, play = F1.  The shoulder buttons do nothing.
+There is no auto-detection, as it failed on real pads and adapters.
 Choose Standard for a joystick or a mouse in that port.  Saved with the
 settings and in a game's own settings.
 
     KTRL CD32+ is CD32 Pad with the pad clocked the other way round.  Try
-it when a CD32 pad or adapter misses or mixes up buttons on CD32 Pad (the
-KTRL CD32+ wants it; the first KTRL CD32 wants CD32 Pad).  With either, a
-joystick in the port (all seven buttons read as pressed) is read as a
-plain joystick.
+it when a CD32 pad or adapter misses or mixes up buttons on CD32 Pad.
+The KTRL CD32+ pad needs it, while the first KTRL CD32 needs CD32 Pad.
+With either setting, a joystick in the port is still read as a plain
+joystick (it reads as all seven buttons pressed).
 
 @{fg highlight}    <*> Multi-Key (A1200 keyboard) (M):  [Multi-key ON]
 @{fg text}    ---------------------------------------------------
@@ -798,12 +862,12 @@ until you untick it.
 @{fg highlight}    <*> DEL Pauses (D):  [DEL for Pause]
 @{fg text}    ------------------------------------
 
-    Amiga's DEL key pauses the emulation; DEL again goes on.
+    The Amiga's DEL key pauses the emulation, and DEL again carries on.
 
 @{fg highlight}    <*> Left Shift as Space, Right Shift as Space:
 @{fg text}    ----------------------------------------------
 
-    The Shift key works as Space.  (For the A1200 Space and Down key bug.)
+    The Shift key works as Space, for the A1200 Space and Down key bug.
 
 @{fg highlight}    <*> Joystick as Cursor Keys:
 @{fg text}    ----------------------------
@@ -820,8 +884,8 @@ with the settings, so a preset icon can have it on for such games.
     For games that want an MSX mouse (MSX Legends):  the joystick or pad
 in the Amiga's joystick port becomes an MSX mouse, in the MSX port it
 feeds (A, or B with Swap Joystick Ports).  The directions move the
-pointer, one dot a frame at first for fine pointing and faster while
-held; fire 1 is the left mouse button and fire 2 the right one.  The
+pointer, one dot a frame at first for fine pointing, then faster while
+held.  Fire 1 is the left mouse button and fire 2 the right one.  The
 game sees a mouse there, not a joystick, so turn it off for other
 games.  Saved with the settings and in a game's own settings (Save Game
 Settings), so it can be on for one game only.
@@ -932,8 +996,8 @@ old names in brackets:  None, Generic 16K [Konami 1], Konami [Konami 2],
 ASCII 8K [ASCII 1], ASCII 16K [ASCII 2], Konami SCC [SCC 1], Konami SCC
 (strict) [SCC 2], R-Type, ASCII 16K-X and NEO-16.  ASCII 16K-X is the type
 of MSX Translations' big ROMs, such as Illusion City (4 MB), and of Neon
-Horizon and MSX Legends (8 to 9 MB).  NEO-16 is MSXgl's mapper, used by Puzzle Mania XXXL and
-XXXS (16 MB).
+Horizon and MSX Legends (8 to 9 MB).  NEO-16 is MSXgl's mapper, used by
+Puzzle Mania XXXL and XXXS (16 MB).
 
     Cartridges can be up to 16 MB (5.4; 4 MB before).  The whole ROM is
 loaded into memory, so an 8 or 16 MB cartridge needs that much free fast
@@ -1324,7 +1388,7 @@ the emulator.
 channels, channel 5 will not be emulated.  The PSG is not played.
 
     With Sound Mix Mono or Stereo (6.0), the five voices are made in
-software and mixed with the PSG, all in tune.  (See @{"Emulation Menu" link MenuOpt}.)
+software and mixed with the PSG, all in tune.  (See @{"Sound Menu" link MenuSnd}.)
 
 @{fg highlight}    <*>  SCC+  (Sound Custom Chip+):   Emulated at 98%.
 @{fg text}    --------------------------------
@@ -1340,9 +1404,10 @@ only the 4 loudest voices, for less CPU time.  Both need a fast CPU.
 
     With Sound Mix on Classic, FM takes the PSG's noise channel, so
 PSG+FM is only for games with FM.  Mono and Stereo keep the noise.  (See
-@{"Emulation Menu" link MenuOpt}.)  Without game settings, a cartridge that has no "OPLL" in it runs on
-the PSG, and your setting comes back when it is taken out.  A compressed
-game could be caught by this: choose PSG+FM and Save Game Settings.
+@{"Sound Menu" link MenuSnd}.)  Without game settings, a cartridge that
+has no "OPLL" in it runs on the PSG, and your setting comes back when it
+is taken out.  A compressed game could be caught by this:  choose PSG+FM
+and Save Game Settings.
 Konami SCC cartridges still get the SCC, DEVA apart.  On the turbo R
 machine PSG+FM stays for every cartridge, as its FM is built in.
 
@@ -1368,10 +1433,11 @@ FM-PAC in Slot 2 is the usual set-up.
 chip PSG+FM) is an FM-PAC too, with the same SRAM, so a disk game can
 use it.  Games that look for the FM-PAC by name need an FM-PAC ROM
 there; with the FS-A1WX ROM they still find the SRAM.
-    One FM-PAC at a time:  a cartridge wins, Slot 1 first.  Its SRAM is
-kept in FMPAC.PAC next to AmiMSX:  read once at start, written when you
-go back to the menu if a game changed it.  The file is in the same
-format as openMSX's fmpac.pac, so saves can go both ways.
+    One FM-PAC at a time:  a cartridge comes first, Slot 1 before
+Slot 2.  Its SRAM is kept in FMPAC.PAC next to AmiMSX:  read once at
+start, written when you go back to the menu if a game changed it.
+The file is in the same format as openMSX's fmpac.pac, so saves can go
+both ways.
 
 @endnode
 
@@ -1519,26 +1585,25 @@ emulation.
 @{fg highlight}    Errors and incompatibility:
 @{fg text}    ---------------------------
 
-    This version is very reliable, if a game does not work it can be a
-general MSX incompatibility problem.  (Not all MSX games worked on all
-MSX configurations.  Like with some Amiga software today.  (Ed.))
+    This version is very reliable.  If a game does not work, it may be a
+general MSX compatibility problem:  not all MSX games worked on every
+MSX setup, just as some Amiga software doesn't today.
 
-    If you run into an incompatibility problem try to do the following:
+    If you run into one, try the following:
 
     - Set Disk-Drive B: to OFF.
     - Set RAM: to 256Kb.
-    - Set DOS instead DOS2.
+    - Use DOS instead of DOS2.
 
 @{fg highlight}    <*> Known issues:
 @{fg text}    -----------------
 
-    - Zanac EX Enhanced:  now and then a single frame of play shows
-      scrambled tiles (less often than before).
-    - YokoXevi:  the game's own colours are not used on the title
-      screen (blue sky instead of lavender), and both logo versions show
-      faintly at once;  on RTG the logo flickers.
+    6.1 fixes the scrambled frames in Zanac EX Enhanced that were listed
+here in 6.0.  YokoXevi, also listed then, isn't an AmiMSX problem:  its
+title screen colours and faint, flickering logo are the game's own, and
+a real MSX2 shows the same.  Other limits are listed in AmiMSX6.readme.
 
-    Please report others as issues on GitHub:
+    Please report any problems as issues on GitHub:
 https://github.com/z00p/AmiMSX/issues
 
 @endnode

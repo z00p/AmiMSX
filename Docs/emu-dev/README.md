@@ -32,7 +32,7 @@ Each lesson shows real code **before and after** a fix, the symptom it caused, a
 | 01 | [Target hardware](chapters/01-target-hardware.md) | Arnold |
 | 02 | [Display on AGA](chapters/02-display-on-aga.md) | AmiMSX (Arnold adds OS-screen topics, AmiPCEngine colour 0, sprite priority and redraw flags) |
 | 03 | [CPU cores in 68k](chapters/03-cpu-cores.md) | all three |
-| 04 | [Sound](chapters/04-sound.md) | Arnold, AmiPCEngine |
+| 04 | [Sound](chapters/04-sound.md) | Arnold, AmiPCEngine (the AHI framework and the Sound menu: AmiPCEngine, AmiGameBoy, AmiMasterGear, AmiMSX) |
 | 05 | [Input](chapters/05-input.md) | AmiMSX (all three add controller lag; Arnold adds a CD32 read in C) |
 | 06 | [Testing](chapters/06-testing.md) | all three |
 | 07 | [Toolchains and release](chapters/07-toolchains-release.md) | AmiMSX, Arnold (AmiPCEngine adds one vasm lesson) |
@@ -40,7 +40,7 @@ Each lesson shows real code **before and after** a fix, the symptom it caused, a
 | 09 | [Pitfalls checklist](chapters/09-pitfalls.md) | all three |
 | 10 | [Performance on Emu68](chapters/10-performance-emu68.md) | Arnold, AmiPCEngine |
 | 11 | [Testing on the real A1200: the machine and its tools](chapters/11-test-machine.md) | A1200 setup notes (3D game-port lessons are in the appendix) |
-| 12 | [RTG output](chapters/12-rtg.md) | Arnold (rtgfw, MIT), AmiPCEngine |
+| 12 | [RTG output](chapters/12-rtg.md) | Arnold (rtgfw, MIT), AmiPCEngine; display pacing and smooth scrolling on HDMI: AmiGameBoy, AmiMasterGear, AmiMSX |
 | 13 | [Working with Claude on Amiga projects](chapters/13-working-with-claude.md) | all three, and the A1200 setup notes (section 3) |
 
 ## References

@@ -378,6 +378,13 @@ FMXSN48:				; (MIX48) N = rate x the frame's time,
 ; PAL machine: the crystal stays), 227.5 on average: 71051 and 59605.
 FMXFrCC:
 	AND.L	#$FFFF,D0
+	IFD	DPACE
+	TST.B	RtgDpLive		; (6.1, DPACE) frames paced by the 60 Hz
+	BEQ.S	FMXFrCD			; display: 3546895 / 60 colour clocks (800
+	MOVE.L	#59115,D0		; samples at 48 kHz)
+	RTS
+FMXFrCD:
+	ENDC
 	CMP.W	#262,D0
 	BNE.S	FMXFrC1
 	MULU.W	#455,D0
@@ -507,6 +514,9 @@ FMXFrR2:MOVE.W	D0,$DFF096		; Paula takes block 0 and asks (AUD3)
 FMXFrSt:
 	MOVE.W	FMXVbl,FMXVbl0
 	ST	FMXSync
+	IFD	FMACC
+	JSR	FmaSync			; (Accurate FM) on or off, as FM Engine says
+	ENDC
 	IFD	FMXREC
 	TST.B	FMXRecIn		; (check build) registers at the start
 	BNE.S	FMXFrSy
@@ -614,6 +624,13 @@ FMXFrNh:
 	IFD	SCCMIX
 	TST.B	FMXOn			; (SCCMIX) SCC with the Sound mix: no
 	BEQ	FMXChHd			; MSX-Music, the FM voices stay off.
+	ENDC
+	IFD	FMACC
+	TST.B	FmaOn			; (Accurate FM) the chip per sample, in
+	BEQ.S	FMXFaOf			; FMXMix: no voices, drums or 2x mix.
+	JSR	FmaFrame
+	BRA	FMXChHd
+FMXFaOf:
 	ENDC
 	MOVE.W	#9,FMXChans
 	BTST	#5,$E(A3)		; (5.4) Rhythm mode: channels 7-9 are the

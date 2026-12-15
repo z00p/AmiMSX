@@ -16,15 +16,19 @@
 ;   SmPick    A0 = the menu window (0 = the default public screen), A1 = the title (0 = AHI's),
 ;             A2 = the font for its gadgets, a TextAttr (0 = the screen's font),
 ;             D0 = the mode to preselect (0 = the default mode's entry), D1 = the mix rate to
-;             preselect (0 = none). With a window the requester opens centred on it, a third of
-;             the screen wide and half of it high (at least AHI's own 318 x 198); the caller
-;             refreshes its window afterwards.
+;             preselect (0 = none). With a window the requester opens centred on it, wide enough
+;             for SM_COLS characters of its font and half the screen high (at least AHI's own
+;             318 x 198, at most the screen); the caller refreshes its window afterwards.
 ;             -> D0 = the picked mode ID (0 = the default mode), -1 = cancelled or no requester;
 ;                D1 = the picked mix rate (the one given when the default mode is picked)
 ;   SmLabel   D0 = mode ID, A0 = SM_LABEL bytes -> "AHI: <mode name>" or "AHI default"
 ; Labels: Sm*, SM_*. Assemble with -devpac -nocase -m68020.
 ; API 2 (12 Dec 2026): SmPick always preselects (0 = AHI's "default mode" entry: without it the
 ; requester opened with nothing picked and the slider at 0 Hz), takes A2, and sizes the requester.
+; 13 Dec 2026: the width comes from the font (SM_COLS), not a third of the screen, so the full
+; mode names show ("... (low latency)" was cut off); the calls are unchanged.
+; 14 Dec 2026: a TextAttr's width is its font's tf_XSize (OpenFont), not ta_YSize; the calls are
+; unchanged.
 
 SM_API		= 2
 SM_BAD		= 0		; SmParse
@@ -34,6 +38,10 @@ SM_FROM_AUTO	= 0		; SmResolve: where the mode came from
 SM_FROM_WORD	= 1
 SM_FROM_PREFS	= 2
 SM_LABEL	= 64		; SmLabel's buffer
+	IFND	SM_COLS
+SM_COLS		= 52		; SmPick's list width in characters (the longest Emu68 name is 50)
+	ENDC
+SM_FRAME	= 48		; the list's scroller and the requester's borders, in pixels
 
 SmLVOGetAudioAttrsA = -108
 SmLVOAllocAudioRequestA = -120
@@ -236,8 +244,9 @@ SmPick:
 	MOVEM.L	(SP)+,D2-D3/A0-A3/A6
 	RTS
 
-; SmBox: A0 = the window or 0, A3 = SmReqTags -> the requester's box tags (ignored without a
-; window): a third of the screen wide, half of it high, at least 318 x 198 and at most the
+; SmBox: A0 = the window or 0, A2 = the TextAttr or 0, A3 = SmReqTags -> the requester's box
+; tags (ignored without a window): SM_COLS characters of the font wide (the screen font's width,
+; or the TextAttr font's, SmFontW), half the screen high, at least 318 x 198 and at most the
 ; screen, centred on the window and kept on the screen.
 SmBox:
 	MOVEM.L	D0-D5/A1,-(SP)
@@ -253,9 +262,13 @@ SmBox:
 	MOVE.W	12(A1),D4		; sc_Width
 	MOVEQ	#0,D5
 	MOVE.W	14(A1),D5		; sc_Height
-	MOVE.L	D4,D0			; width
-	DIVU	#3,D0
-	AND.L	#$FFFF,D0
+	MOVEQ	#0,D0			; width: SM_COLS characters of the font and the frame
+	MOVE.W	84+60(A1),D0		; sc_RastPort.rp_TxWidth, the screen's font
+	MOVE.L	A2,D1
+	BEQ.S	.w2
+	BSR	SmFontW			; a TextAttr: its font's own width
+.w2:	MULU	#SM_COLS,D0
+	ADD.L	#SM_FRAME,D0
 	CMP.L	#318,D0
 	BCC.S	.w0
 	MOVE.L	#318,D0
@@ -308,6 +321,54 @@ SmBox:
 	MOVE.L	D1,68(A3)
 .x:	MOVEM.L	(SP)+,D0-D5/A1
 	RTS
+
+; SmFontW: A2 = a TextAttr, A1 = the screen -> D0.L = its font's character width: tf_XSize of the
+; font OpenFont finds (in memory: ROM fonts, or one the caller loaded or made) at the TextAttr's
+; size. If there is none at that size, ta_YSize x the screen font's width / height. Other
+; registers kept. (Up to 14 Dec 2026 SmBox took ta_YSize as the width: a tall, narrow menu font
+; made the requester about twice too wide.)
+SmFontW:
+	MOVEM.L	D1-D3/A0-A1/A6,-(SP)
+	MOVE.L	A1,D3			; the screen
+	MOVEQ	#0,D2			; the width found (0 = none)
+	MOVE.L	4.W,A6
+	LEA	SmGfxNom(PC),A1
+	MOVEQ	#33,D0
+	JSR	-552(A6)		; OpenLibrary
+	TST.L	D0
+	BEQ.S	.est
+	MOVE.L	D0,A6
+	MOVE.L	A2,A0
+	JSR	-72(A6)			; OpenFont
+	TST.L	D0
+	BEQ.S	.cl
+	MOVE.L	D0,A1
+	MOVE.W	20(A1),D1		; tf_YSize
+	CMP.W	4(A2),D1
+	BNE.S	.cf			; another size: not the font asked for
+	MOVE.W	24(A1),D2		; tf_XSize
+.cf:	JSR	-78(A6)			; CloseFont (A1)
+.cl:	MOVE.L	A6,A1
+	MOVE.L	4.W,A6
+	JSR	-414(A6)		; CloseLibrary
+.est:	MOVE.L	D2,D0
+	BNE.S	.x
+	MOVE.L	D3,A1
+	MOVE.W	4(A2),D0		; ta_YSize x rp_TxWidth / rp_TxHeight of the screen font
+	MULU	84+60(A1),D0
+	MOVE.W	84+58(A1),D1
+	BEQ.S	.h
+	DIVU	D1,D0
+	SWAP	D0
+	CLR.W	D0
+	SWAP	D0
+	BRA.S	.x
+.h:	MOVEQ	#0,D0
+	MOVE.W	4(A2),D0		; (no screen font height: the height, as before)
+.x:	MOVEM.L	(SP)+,D1-D3/A0-A1/A6
+	RTS
+SmGfxNom:	DC.B	"graphics.library",0
+	EVEN
 
 SmLabel:
 	MOVEM.L	D0-D1/A0-A2/A6,-(SP)

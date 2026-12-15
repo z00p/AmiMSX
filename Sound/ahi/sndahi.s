@@ -32,15 +32,24 @@
 ; StPoll = SaPoll). SaStart, SaFrame, SaPut and SaStats are plain code: frozen, any stack.
 ;
 ; Start watchdog (SPIKE.md: with Toccata in WinUAE about 1 start in 6 never streams). SaPoll
-; starts the sound (AHI_SetSound IMM) once 2 blocks wait. When no hook comes within SA_WDOG
-; frames, or a stream that ran goes SA_WDOG frames without one, it stops the sound (AHI_NOSOUND),
-; waits SA_HUSH frames and starts it again, at most SA_RETRY times in one play. Then it gives up:
+; starts the sound (AHI_SetSound IMM) once 2 blocks wait. When no hook comes within SaWdog
+; frames, or a stream that ran goes SaWdog frames without one, it stops the sound (AHI_NOSOUND),
+; waits SA_HUSH frames and starts it again, at most SA_RETRY times in a row: SA_GOOD frames of
+; good streaming (no gap of SaWdog) clear the count again. Then it gives up:
 ; the sound off, and SaFrame returns D1 = -1, meaning "fall back to Paula" (StFreeze, then
 ; sndout.s's SndStart). Only hooks that come while the stream is live (SaRun) count: the driver
 ; calls the hook for the AHI_NOSOUND too, up to one mix buffer later (emu68hdmi: 4032 samples,
 ; 84 ms), and that one must not pass for a start. Only AHI_SetSound is called in play:
 ; AHI_ControlAudioA (AHIC_Play) waits on the driver, and on the A1200 that never returned while
 ; thawed.
+;
+; Bursty drivers (API 2, 12 Dec 2026, from AmiMSX's A1200 logs): Emu68 HDMI's plain modes mix about
+; 4608 samples at a time, so the hook comes in bursts of 5-6 every 5-6 frames
+; (AHIDB_MaxPlaySamples 14784). SaStart sizes the watchdog from that: SaWdog = the frames
+; MaxPlaySamples lasts, rounded up, + 4, at least SA_WDOG (low latency keeps 10), at most
+; SA_WDOGMAX. The ring has SA_SLOTS 16 (14 can wait), so a burst finds blocks waiting, and the
+; retry count clears after SA_GOOD good frames, so trips far apart don't add up to a fall.
+; SA_SLOTS, SA_WDOG, SA_WDOGMAX, SA_HUSH, SA_RETRY and SA_GOOD can be set before the INCLUDE.
 ;
 ; Calls. D0-D1/A0-A1 scratch, the rest kept.
 ;   SaLib      OS alive: open ahi.device alone (for sndmode.s before SaOpen) -> D0 = its base, 0 = none.
@@ -73,12 +82,26 @@ SA_STEER	= 0		; 0: +-2 samples on every frame's fill; N: +-2 once every N frames
 SA_VOL		= $10000	; the stream's AHI volume (Fixed): below 1 leaves headroom on HDMI
 	ENDC
 
-SA_API		= 1
-SA_SLOTS	= 8		; ring slots, a power of two
+SA_API		= 2
+	IFND	SA_SLOTS
+SA_SLOTS	= 16		; ring slots, a power of two, at most 128 (API 1: 8)
+	ENDC
 SA_MAXN		= 1024		; sample frames a slot (4 bytes each); SaPoll's offset uses 2^10
-SA_WDOG		= 10		; frames to wait for a hook (the first, or the next while streaming)
+	IFND	SA_WDOG
+SA_WDOG		= 10		; frames to wait for a hook (the first, or the next while streaming), at least
+	ENDC
+	IFND	SA_WDOGMAX
+SA_WDOGMAX	= 60		; SaWdog's ceiling for very long driver buffers
+	ENDC
+	IFND	SA_HUSH
 SA_HUSH		= 8		; frames from the sound off to the restart (one mix buffer drains)
-SA_RETRY	= 2		; restarts before giving up
+	ENDC
+	IFND	SA_RETRY
+SA_RETRY	= 2		; restarts in a row before giving up
+	ENDC
+	IFND	SA_GOOD
+SA_GOOD		= 300		; frames of good streaming that clear the restart count (API 1: never)
+	ENDC
 SA_CSKIP	= 32		; frames into a stream before the rate's base is taken (the start's fill-up)
 SA_CMIN		= 512		; frames from the base before the correction is set (then every hook frame)
 
@@ -360,6 +383,8 @@ SaStart:
 	CLR.B	SaWr
 	CLR.B	SaRd
 	CLR.B	SaTries
+	CLR.L	SaGood
+	BSR	SaWdogSet
 	CLR.L	SaNAcc
 	CLR.L	SaCBaseF
 	CLR.L	SaUnder
@@ -380,6 +405,32 @@ SaStart:
 	MOVE.B	#SA_STEER,SaSteerN
 	ENDC
 	MOVE.B	#SA_ST_WAIT,SaState
+	RTS
+
+; SaWdogSet (SaStart): SaWdog = the frames AHIDB_MaxPlaySamples lasts, rounded up, + 4, within
+; SA_WDOG and SA_WDOGMAX. Uses D0-D1.
+SaWdogSet:
+	MOVE.L	#SA_WDOG,SaWdog
+	MOVE.L	SaNfix,D1		; samples a frame, 16.16
+	BEQ.S	.x
+	MOVE.L	SaMaxPlay,D0
+	BEQ.S	.x
+	CMP.L	#$FFFF,D0
+	BHI.S	.big
+	SWAP	D0
+	CLR.W	D0			; << 16
+	ADD.L	D1,D0
+	SUBQ.L	#1,D0			; rounded up
+	BCS.S	.big
+	DIVU.L	D1,D0
+	ADDQ.L	#4,D0
+	CMP.L	#SA_WDOG,D0
+	BLS.S	.x
+	CMP.L	#SA_WDOGMAX,D0
+	BHI.S	.big
+	MOVE.L	D0,SaWdog
+.x:	RTS
+.big:	MOVE.L	#SA_WDOGMAX,SaWdog
 	RTS
 
 	CNOP	0,4
@@ -575,21 +626,27 @@ SaPoll:
 	MOVEQ	#1,D4			; AHISF_IMM
 	MOVE.L	SaAhi,A6
 	JSR	SaLVOSetSound(A6)
-	BRA.S	.x
+	BRA	.x
 .watch:	MOVE.L	SaLive,D0
 	CMP.L	SaHooks0,D0
 	BEQ.S	.w1
 	MOVE.B	#SA_ST_PLAY,SaState	; streaming: from now on the stall check
 	BRA.S	.x
-.play:	CMP.L	#SA_WDOG,SaNoHook	; SaFrame counts the frames since the last live hook
+.play:	MOVE.L	SaNoHook,D0		; SaFrame counts the frames since the last live hook
+	CMP.L	SaWdog,D0
+	BCC.S	.w2
+	ADDQ.L	#1,SaGood		; streaming well: SA_GOOD frames clear the restart count
+	CMP.L	#SA_GOOD,SaGood
 	BCS.S	.x
-	BRA.S	.w2
+	CLR.B	SaTries
+	BRA.S	.x
 .w1:	MOVE.L	SaFrames,D0
 	SUB.L	SaStartFr,D0
-	CMP.L	#SA_WDOG,D0
+	CMP.L	SaWdog,D0
 	BCS.S	.x
 .w2:	BSR.S	SaHush			; no hook in time: the sound off (AHI_SetSound only: AHIC_Play
 					; off/on hung emu68hdmi while thawed, its stop waits)
+	CLR.L	SaGood
 	MOVE.L	SaFrames,SaStartFr	; the restart waits SA_HUSH frames from here
 	CMP.B	#SA_RETRY,SaTries
 	BCC.S	.fail
@@ -738,6 +795,8 @@ SaHookSeen:	DS.L	1
 SaNoHook:	DS.L	1
 SaGapMax:	DS.L	1
 SaRestarts:	DS.L	1
+SaWdog:		DS.L	1		; this stream's watchdog, frames (SaWdogSet)
+SaGood:		DS.L	1		; frames streamed well since the last trip
 SaFrames:	DS.L	1
 SaStartFr:	DS.L	1
 SaLen:		DS.L	SA_SLOTS	; each slot's length, sample frames

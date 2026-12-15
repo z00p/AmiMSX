@@ -717,11 +717,11 @@ gave up (150 s). With the stray Toccata files moved out, `uae.audio` played.
 
 **Look up.** AmiPCEngine `build/ahitest` (make_kit.py, run_test.py, RESULTS.md); WinUAE config `AmiPCE-rtgahi.uae`.
 
-### Check stereo through the path your emulator will use
+### Judge stereo on the real machine, not in WinUAE
 
 **Problem.** One test file (a tone on both sides, then one only on the first channel, then one only on the second)
-was played through AHI's `AUDIO:` handler on three drivers and recorded from the PC. Pitch and timing were right on
-all three. Stereo was wrong on all three, and wrong in a different way on each.
+was played through AHI's `AUDIO:` handler on three drivers in WinUAE and recorded from the PC. Pitch and timing were
+right on all three. Stereo was wrong on all three, and wrong in a different way on each.
 
 | Driver | Mode | First channel came out | Second channel came out |
 |---|---|---|---|
@@ -729,16 +729,19 @@ all three. Stereo was wrong on all three, and wrong in a different way on each.
 | `paula.audio` | Paula 8 bit stereo | right | lost |
 | `toccata.audio` | Toccata 16 bit stereo | left | lost |
 
-**What we did.** Nothing was reported as a bug. Three unrelated drivers each getting it wrong in a different way
-points away from the drivers, at the common path: the handler's stereo handling, or how the raw test file suits it.
-The emulator will not use that path (it hands AHI its own stereo sound), so its own left/right check comes first,
-in WinUAE and then on the real machine.
+**What we did.** Nothing was reported as a bug. Three drivers each getting it wrong in a different way pointed at
+the common path, the handler or the test file, so the same handler file and the same test file were played on the real
+A1200 over HDMI and recorded from the HDMI switch's analogue output into the PC's line-in. There the stereo was perfect.
+So the fault is on the WinUAE side (its emulated drivers, its sound output or the PC recording), and the handler and
+the file are cleared.
 
-**Why.** A test that goes through a different path from the product tests that path. "The driver swaps left and
-right" would have been the easy conclusion from the first driver alone.
+**Why.** The common-path guess was reasonable and wrong: only the real machine could tell. WinUAE stays useful for
+whether the sound path survives (hangs, timing), but left/right and tone are judged on the real machine.
 
-**Evidence.** Tone pitches 440.0, 660.0 and 880.0 Hz on `uae.audio` (exact; the Toccata about 0.5% flat), 3.01 s per
-play, level steady over two plays. Recorded by WASAPI loopback at 48 kHz.
+**Evidence.** WinUAE: tone pitches 440.0, 660.0 and 880.0 Hz on `uae.audio` (exact; the Toccata about 0.5% flat),
+3.01 s per play, recorded by WASAPI loopback at 48 kHz. Real A1200 (AHI 6.7, HDMI driver at 48 kHz, handler run
+from RAM: so nothing was installed): 440 Hz both sides at -15.5 dBFS each, 660 Hz left only (the right side -78 dB),
+880 Hz right only (the left side -82 dB), pitch exact, 3.00 s per play; peak -12.4 dBFS, noise floor about -84 dBFS.
 
 **Look up.** AmiPCEngine `build/ahitest/RESULTS.md`.
 
@@ -752,3 +755,403 @@ Windows removed that device, and a loopback recorder has nothing to listen to.
 
 **After.** The runner now probes for a default playback device before it takes the WinUAE lock, and waits (up to
 four hours) until one is there. A speaker output that is always present avoids the wait.
+
+### Test AHI in WinUAE on its own driver, with a Windows sound output present
+
+**Problem.** Two kinds of WinUAE run failed for reasons outside the emulator:
+- On the emulated Toccata card, AmiPCEngine's AHI program never got its sound going. In five runs the driver never
+  called back once, and the program fell back to Paula at frame 49 every time. The Toccata driver's task never ran, and the cause was not chased further.
+  The same program on WinUAE's own AHI driver, `uae.audio`, streamed for the whole run.
+- One day every AHI run hung, old builds too. `uae.audio` never returned from the call that starts playback,
+  because Windows had no working sound output: the monitor was asleep and nothing was plugged into the speaker jack.
+
+**After.** WinUAE AHI runs use `uae.audio` only (its mode `$001A0000`), on a copy of the test configuration with the
+Toccata card taken out. Before a run, check that Windows has a sound output. The module's start watchdog stays: it
+costs nothing and covers a lost start on any driver.
+
+**Why.** WinUAE is there to show that the sound path survives (no hang, right timing). The sound itself is judged on
+the A1200. Time spent on an emulated card's start-up fault tests WinUAE, not the emulator. A muted WinUAE is fine for
+such a run, but then a loopback recording of it is silent.
+
+**Evidence.** Toccata: 5 runs, no callback in any. `uae.audio`: 1,500 callbacks in 1,500 frames, 2 underruns.
+
+**Look up.** AHI framework `results/pce-2a/RESULTS.md` ("Toccata dropped", "WinUAE needs a Windows output"); its
+WinUAE configuration without the Toccata, commit f957233.
+
+## Streaming through AHI while the emulator holds the machine (AHI framework)
+
+The assembler emulators take the machine over while a game plays. They own the vectors, `INTENA` and `DMACON`,
+and the OS is frozen. AHI needs the OS: its driver runs as a task and calls back through a hook. The AHI framework
+is a shared module (MIT) that lets the emulators stream one stereo sound through AHI anyway. It thaws a small part
+of the OS once a frame and keeps everything else frozen. The lessons below come from its first spike (`ahithaw`:
+10-minute tone streams with an RTG screen open, two variants, on the PiStorm A1200's HDMI driver and in WinUAE),
+from module v1 with its Shell test program `satest`, and from putting the module into AmiPCEngine, AmiGameBoy,
+AmiMasterGear and AmiMSX (to 14 Dec 2026). For the picture side of HDMI sound (a flip that the sound driver's task
+holds up, and a sound frame made one display refresh long) see chapter 12,
+"[Display pacing](12-rtg.md#display-pacing-let-a-60-hz-hdmi-refresh-set-the-frame-rate-amigameboy-amimastergear-amimsx)".
+
+### Thaw only what the driver needs, and yield on the task's own stack
+
+**Problem.** An emulator that freezes the OS gets no AHI hook calls, so nothing plays. Thawing the whole OS gives the
+emulator's frame pacing away.
+
+**After.** Two variants, picked by the core:
+- **T-pre**, for cores with a real stack in A7 (AmiPCEngine, AmiGameBoy). The play `INTENA` mask gets `INTEN`,
+  `EXTER` and `SOFTINT` added (`$E024`), so the driver's interrupt and its task can run, and may preempt the core.
+- **T-yield**, for the Z80 cores, which use A7 as a table pointer (AmiMasterGear, AmiMSX). A task switch saves the
+  context on the user stack, which would write into the table. So play runs under `Forbid`, and once a frame the
+  frame-end wait moves to the task's own stack, calls `Permit`, runs the wait, then `Forbid` again (`$E034`, because
+  these cores also use the copper interrupt).
+- In both, `PORTS` stays off and level 3 stays the emulator's.
+
+```
+StYield:                         ; the frame-end wait, under Forbid, on any stack
+    MOVE.L  SP,StSaveSP
+    MOVE.L  StTaskSP,SP          ; the task's own stack, noted by StYieldInit
+    ...                          ; StPoll: the module's once-a-frame AHI work
+    JSR     StLVOPermit(A6)      ; the driver's task runs in the wait
+    ...
+    JSR     (A0)                 ; the emulator's own frame wait
+    JSR     StLVOForbid(A6)
+    ...
+    MOVE.L  StSaveSP,SP
+    RTS
+```
+*Source: AHI framework module v1, asm/sndthaw.s (MIT)*
+
+**Why.** The driver only needs its interrupt, a software interrupt and its task. The emulator's frame clock still
+comes from the beam or the CIA-B timer read by hand. In T-yield the OS sees a normal task stack whenever it can switch.
+
+**Evidence.** A1200, PiStorm, HDMI driver at 48 kHz, 2 × 10 min per variant with an RTG screen open and 30% load: 0 late
+frames and 0 overruns; the only underrun was the first block. Hooks came at the frame rate (58.99 a second). The
+longest gap between hooks was 48 ms (T-pre) and 34 ms (T-yield), inside the driver's buffer. The driver's own
+diagnostics: no faults, no resyncs, worst interrupt-to-worker delay 5.1 ms under T-yield. No key reached Workbench.
+
+**Look up.** AHI framework `SPIKE.md`, `asm/sndthaw.s`.
+
+### While thawed, call nothing that waits
+
+**Problem.** Three hangs, one cause:
+- An early T-yield build called `AHI_SetSound` and timer.device from the scratch stack. It got no hooks, no task
+  switches, and once hung at exit.
+- The watchdog's restart called `AHI_ControlAudioA` (`AHIC_Play` off, then on). On the A1200 it never returned and
+  the machine had to be reset by hand. WinUAE stopped in the same place.
+- The test program froze on its first WinUAE runs with a grey screen. The Shell window was still drawing when play
+  switched blitter DMA off, so the console task sat in `WaitBlit` for ever.
+
+**After.** Rules for the module:
+- In play, the only AHI call is `AHI_SetSound` (with `AHISF_IMM`). Play is switched on once before the takeover and off
+  after it. A restart is `AHI_NOSOUND`, then the slot again.
+- In T-yield, OS calls happen only in the yield, on the task's stack.
+- No timer.device waits. While thawed its requests never complete (`PORTS` is off and level 3 is the emulator's):
+  both the MICROHZ and VBLANK counts stayed at 0 on both machines.
+- Nothing may be blitting when play starts. Wait a second (`Delay(50)`) after the last Shell output before the
+  takeover. AHI play was first for RTG programs only, where nothing draws through the blitter during play. Since the
+  Sound menu (below) AHI is offered on the AGA screen too, where the emulator programs the blitter itself while tasks
+  run in its yield. AmiMSX 6.1 therefore takes the blitter for an AGA AHI play (`OwnBlitter` and `WaitBlit` before
+  the takeover, `WaitBlit` and `DisownBlitter` after it), so a task that wants it waits instead of blitting across
+  the emulator's own blits. That is a precaution, not a measured fix: no such clash has been seen.
+
+**Why.** Each of these calls waits for something the frozen machine no longer delivers: a driver stop that waits
+for its task in the right state, a timer interrupt, a blitter that is off.
+
+**Evidence.** After the changes, every WinUAE and A1200 run ended by itself (rc 0, or rc 5 for a deliberate fallback).
+
+**Look up.** AHI framework `results/module/RESULTS.md`, `asm/sndahi.s`.
+
+### A start watchdog must count only the live stream's hooks
+
+**Problem.** In WinUAE with the emulated Toccata card, about 1 start in 6 under T-yield never streamed: no hook at
+all, ever. Once a stream started, it never stopped. The likely cause is a lost first wake-up of the Toccata driver;
+the A1200 never showed it. So the module got a watchdog: no hook within 10 frames, stop the sound and start it again;
+after two failed restarts, fall back to Paula. On the A1200 the first test of three lost starts went silent with
+no fallback.
+
+**Before.** Any hook after the restart counted as proof the stream was running.
+
+**After** (commit 87c2349):
+```
+SaHook:                          ; AHI's SoundFunc
+    ADDQ.L  #1,SaHooks
+    TST.B   SaRun                ; cleared by the hush (AHI_NOSOUND)
+    BEQ.S   .x
+    ADDQ.L  #1,SaLive            ; only these count for the watchdog
+    ...
+```
+*Source: AHI framework module v1, asm/sndahi.s (MIT)*
+
+The restart also waits 8 frames after the hush, and a stream that ran and then goes 10 frames without a live hook is
+restarted the same way.
+
+**Why.** `AHI_SetSound(AHI_NOSOUND)` makes the driver call the hook too. The HDMI driver does it at its next mix
+buffer, up to 4,032 samples (84 ms, about 5 frames) later. The restart came one frame after the hush, so the hush's
+late hook landed after it, and the watchdog marked a stream that never started as playing. WinUAE's Toccata answers
+within the frame, which is why only the real machine showed it.
+
+**Evidence.** A1200, three lost starts: before, 1 restart, then "streaming" with 1 hook in 1,770 frames and no sound.
+After, 2 restarts, then Paula from frame 49 with 0 Paula underruns, in both variants. One lost start: 1 restart, then
+1,750 hooks in 1,770 frames.
+
+**Look up.** AHI framework `results/module/RESULTS.md` (`a12-sa-lose3*`).
+
+### Size the watchdog from the mode, and forgive trips that are far apart
+
+**Problem.** AmiMSX 6.0 on the A1200: with Emu68's plain HDMI mode (`$001F0010`, "16 bit stereo 48 kHz") the sound fell back to Paula within seconds of real play (at frames 683 and 211 in two plays of Space Manbow). The low-latency twin (`$001F0012`, which Automatic picks) held.
+
+**Before** (module API 1). A 10-frame watchdog, a ring of 8 slots, and at most 2 restarts in a whole play.
+
+**After** (module API 2, commit e6006fa):
+```
+SaWdogSet:                       ; SaStart: SaWdog = the frames AHIDB_MaxPlaySamples lasts,
+    MOVE.L  #SA_WDOG,SaWdog      ; rounded up, + 4, within SA_WDOG (10) and SA_WDOGMAX (60)
+    MOVE.L  SaNfix,D1            ; samples a frame, 16.16
+    ...
+    DIVU.L  D1,D0
+    ADDQ.L  #4,D0
+    ...
+    MOVE.L  D0,SaWdog
+```
+*Source: AHI framework module API 2, asm/sndahi.s (MIT)*
+
+The ring grew to 16 slots, and 300 good frames in a row clear the restart count. A test build can set each of these
+limits before it includes the module.
+
+**Why.** The hook is the routine AHI calls each time it starts playing one of our blocks, so it is the module's only
+sign of life from the driver. The plain mode's driver mixes about 4,608 samples at a time, so the hook comes in bursts
+of 5 or 6 calls every 5 or 6 frames. AHI reports the mode's largest mix as 14,784 samples, 18.5 frames. The low-latency
+mode calls once a frame. Three limits sized for one call a frame failed together:
+- one burst that came 4 frames late tripped the 10-frame watchdog;
+- a burst of 6 drained the 8-slot ring at once, so one play had both underruns and dropped blocks;
+- the restart count was cleared only when play started, so three trips minutes apart added up to a fall to Paula.
+
+Each restart had in fact worked. The trips came on light frames, so the emulator's own load was not the cause. What
+delays the odd burst inside the driver is not known.
+
+**Evidence** (A1200, Space Manbow in play by key script, two plays):
+
+| Mode | API 1 (AmiMSX 6.0) | API 2 |
+|---|---|---|
+| Plain `$001F0010` | fell to Paula at frames 683 and 211; 54 and 8 underruns | held both plays, 0 restarts, 16 and 6 underruns |
+| Low latency `$001F0012` | held; 138 and 226 underruns | held; 11 and 11 underruns |
+
+**Look up.** AHI framework commit e6006fa, `SaWdogSet`, `SA_GOOD`, `SA_SLOTS`; AmiMSX's `AHISTATS` build.
+
+### Keep the driver's interrupt on through the takeover
+
+**Problem.** AmiPCEngine's AHI program on the A1200: a grit in the sound over HDMI in every game, none on Paula. It was not the level (6 and 12 dB down kept it) and not the speakers.
+
+**Before.** The module starts AHI playback while the OS is still alive. Then the takeover cleared all of `INTENA`, which held the driver's level 6 interrupt off until the thaw, about 0.1 s later.
+
+**After** (AmiPCEngine `AHI_KEEPL6=1`, now the default of its AHI build; a rule for every emulator on the module):
+```
+    IFNE    AHI&AHI_KEEPL6
+    TST.B   AhiOn
+    BEQ.S   .l6off
+    MOVE.W  #$1FFF,$9A(A6)       ; AHI is open and its driver's DMA runs: INTEN and EXTER stay
+    BRA.S   .l6kept
+.l6off: MOVE.W  D7,$9A(A6)       ; $7FFF: everything off, as without AHI
+.l6kept:
+```
+*Source: AmiPCEngine development (AHI program), src/Main.asm (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission)*
+
+**Why.** Emu68's HDMI driver plays a ring of 3 segments of 768 samples (16 ms each) and counts one finished segment per
+level 6 interrupt. Held off for several segments, the interrupts merge into one, the count falls behind the DMA, and
+from then on the worker refills the segment that is playing. In every AHI take the first ~28 samples of each segment
+were audio from one ring lap (48 ms) earlier: a small jump 62 times a second. The module could not see it: underruns,
+overruns, hooks and the measured rate all read perfect. Arnold never holds interrupts off, so it never showed there.
+
+**Evidence.** A score per 10 s window for stale segment starts (clean 1.2 to 1.8): the AHI program before, 29.1 and 79.4
+at worst (Art of Fighting; Lords of Thunder played live, 22 of 30 windows stale); Paula and the reference emulator 1.8.
+With the fix, 1.6 / 1.4 / 1.5 in three games and no stale window. The tester heard both fix builds clean. A model of
+the driver's loop reproduced the recordings before the fix was written.
+
+**Look up.** AHI framework `results/pce-2a/RESULTS.md` ("The grit on HDMI"), `DESIGN.md` 2.3, commit 2e8f246;
+AmiPCEngine `tools/sndrig/seg768.py`, `ringmodel.py`.
+
+### A handler that ends in a bare RTE holds the driver's task back: request SOFTINT
+
+**Problem.** AmiPCEngine's AHI takes on the A1200 were 13 to 19 cents sharp against its Paula takes, and exact repeats of
+2,304 samples (3 x 768) were in the recordings.
+
+**Before.** The HDMI driver took 0.9% fewer samples than the frame made (794.1 a frame against 801.3), and the module
+trimmed the emulator's production to match: each frame squeezed into fewer samples.
+
+**After.** While AHI plays, the emulator's vertical blank handler asks for a software interrupt before it returns. The
+module still measures the driver's rate, but only reports it, and never trims the sound to it (commit 2643b49):
+```
+Inter:
+    BTST    #$05,$DFF01F
+    BEQ.S   noVBlankInter
+    ...
+    TST.B   AhiPlay              ; AHI: this handler ends with a bare RTE, so a task switch that an OS
+    BEQ.S   .nsw                 ; interrupt asked for inside it (the HDMI worker woken by its DMA)
+    MOVE.W  #$8004,$DFF09C       ; would wait for the next one. SOFTINT runs after it, and exec's
+.nsw:                            ; exit dispatches.
+```
+*Source: AmiPCEngine development (AHI program), src/Main.asm (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission)*
+
+**Why.** The 0.9% was not a clock: the HDMI clock was right, and Paula in the same frame balanced. The driver's worker
+task (priority 5) refills its ring when the DMA interrupt wakes it. A wake-up that lands inside the emulator's own
+level 3 handler asks for a task switch, but the handler leaves with a bare `RTE`, so nothing acts on the request until
+the next OS interrupt, 16 ms later. At 59.90 Hz a 16 ms segment drifts only 0.69 ms a frame against a handler of
+about 0.83 ms, so two wake-ups in a row could land inside it: the worker was held off 32 ms, the ring lapped, and a
+segment of sound was lost. Trimming the production to the lossy rate only hid the loss, and moved the pitch. The
+`SOFTINT` request makes a level 1 interrupt follow the handler, and exec's exit from it dispatches the waiting worker,
+as the OS's own handlers do.
+
+**Evidence** (pitch over 50 s, against the Paula takes, three games): 13 to 19 cents sharp with the rate trimmed;
+0, -1 and 0 cents with the fix. A 4,500-frame run after the fix: 4,498 hooks, 1 underrun (the start), the driver's rate
+-0.009%. A rate statistic well away from 0 now means the stream is losing audio: find what holds the driver off.
+
+**Look up.** AHI framework `results/pce-2a/RESULTS.md` ("The 0.9% drift and the pitch"), `DESIGN.md` 2.3 ("Let the
+driver's task switch happen"), `SaCorr` in `asm/sndahi.s`. The same worker taking the CPU inside a page flip is chapter 12's
+"[Forbid around the flip](12-rtg.md#forbid-around-the-flip-the-hdmi-sound-drivers-worker-took-the-cpu-in-the-busy-wait)".
+
+### An AHI mode on Paula's own driver: close it and play Paula direct
+
+**Problem.** AHI's `paula.audio` modes play through Paula. Chosen in an emulator's AHI path, they failed three ways:
+- AmiMasterGear 2.3 on RTG in WinUAE, with AHI's "Paula 8 bit stereo" mode: AHI opened, but the driver never called
+  back. The module gave up after 61 to 88 frames and fell back to Paula. At Continue the program hung with a black
+  screen.
+- AmiGameBoy 2.8, the same mode in WinUAE: no callback either, and the same fall to Paula after 49 frames, but no hang.
+  Why one hung and the other did not was not found.
+- AmiGameBoy's Sound menu build on the A1200, AGA, "Paula 14 bit mono calibrated": the tester heard only clicks.
+
+**Before.** Any mode the user picked, or AHI Prefs' default under `AHIMODE=AUTO`, was opened and streamed.
+
+**After** (AmiMasterGear 2.3.1 `AMG_AHINOPAULA`, then AmiGameBoy and AmiMSX 6.1). Once AHI is open, ask it which
+driver the mode uses. If it is Paula's driver, close AHI again and let the emulator's own Paula output play, exactly as
+`AHIMODE=OFF` would:
+```
+AhiPaulaDrv:                     ; OS alive, after SaOpen: D0 = -1 when the mode is on paula.audio
+    MOVEM.L D1/A0-A2/A6,-(SP)
+    CLR.B   AhiDrv
+    MOVE.L  SaAhi,A6
+    MOVE.L  SaModeGot,D0
+    LEA     AhiDrvTags,A1        ; AHIDB_Driver -> AhiDrv (32 bytes)
+    SUB.L   A2,A2
+    JSR     -108(A6)             ; AHI_GetAudioAttrsA
+    ...                          ; "paula", any case, and no more: D0 = -1
+```
+*Source: AmiMasterGear 2.3.1, src/AmgAhi.asm (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission)*
+
+The menu title after the game says so: "Sound: Paula (an AHI Paula mode: Paula plays direct)" in AmiGameBoy.
+
+**Why.** `paula.audio` needs the audio interrupts and the four voices, and the emulator's play holds both: the takeover
+clears the audio interrupts with the rest of `INTENA`, and the emulator writes Paula itself. Such a mode can only be
+refused or half served, and half served meant a hang or clicks. The design note had said to hide these modes in the
+mode requester. Checking the driver when AHI opens also catches a mode that comes from a ToolType or from AHI Prefs'
+default, which the requester never sees.
+
+
+**Is an AHI Paula mode better than the emulator's own Paula?** No. A `paula.audio` mode plays on the same Paula, at
+the rates Paula allows, with at most 14 bits (its calibrated 14-bit modes). An emulator that already mixes to a 14-bit
+Paula stream, as AmiMSX's Sound Mix Mono and Stereo do, gets nothing more from it, and inside an emulator the mode
+can't be served anyway (above). If an emulator's own Paula output is 8-bit, the better sound comes from mixing to
+14 bits itself, not from AHI. What AHI adds (48 kHz, 16 bits, less hiss) comes only from a driver that plays
+somewhere other than Paula: Emu68's HDMI modes on a PiStorm, a sound card, or `uae.audio` in WinUAE.
+
+**Evidence.** WinUAE, AmiMasterGear: the 2.3 build that hung, plus the check, ran both visits clean (the mode refused,
+Paula both times, Continue clean). AmiMasterGear 2.3.1 then passed the tester's A1200 play test. On the A1200 the
+AmiGameBoy fix is untested with a Paula mode so far.
+
+**Look up.** AmiMasterGear commit 3c73038, `docs/ahi-log.md` ("2.3.1: Paula-driver modes play on Paula"); AmiGameBoy
+commit 0c23392 (`AhiPaulaDrv`); AmiMSX commit 058a181.
+
+### Paula by default, AHI a choice on every screen: the Sound menu
+
+**Problem.** AHI first came as a separate "RTG AHI" program in each emulator, next to the AGA and RTG programs. The
+sound output was chosen by picking an icon, and the AGA screen had no AHI at all, even for a user with an AHI sound
+card.
+
+**Before.** One program per output: AGA (Paula), RTG (Paula) and RTG AHI.
+
+**After** (AmiMSX 6.1, and the Sound menu builds of AmiGameBoy and AmiMasterGear). Only AGA and RTG programs, each with
+a new "Sound" menu:
+- "Sound Output": Paula, the default, or AHI. AHI is greyed out below a 68040, so in any 030 profile.
+- "AHI Mode": a line that shows the mode in use, then "Pick AHI Mode...", which opens AHI's own mode requester with the
+  current mode selected, and "Automatic", which uses AHI Prefs' default mode. Picking a mode also sets the output to
+  AHI. The whole submenu is greyed out while the output is Paula.
+- The emulator's own sound items move into the same menu, with their labels unchanged.
+- A ToolType or Shell word, `AHIMODE=OFF`, `AUTO` or a mode ID in hex, wins over the saved settings. If that mode no
+  longer exists, the saved mode is used, then the default.
+- Changes take effect at the next Power ON or Continue. After a game the title bar says what actually played, for
+  example "Sound: Paula (AHI mode too slow: pick a low latency mode)" when the driver called back on fewer than a
+  quarter of the frames.
+- On the AGA screen, if the mode is one of Emu68's HDMI modes (AHI is asked for the mode's driver, and AHI's default
+  mode is looked up first), switching to AHI shows this requester once. It never appears at start-up:
+
+```
+AmgSndWarnT:  DC.B  "AHI on the AGA screen",0
+AmgSndWarnB:  DC.B  "AHI's sound comes out of the PiStorm's HDMI.",10
+              DC.B  "On the AGA screen you only hear it if the AGA",10
+              DC.B  "picture also goes out through that HDMI",10
+              DC.B  "(e.g. a Flamethrower). Not tested yet.",0
+```
+*Source: AmiMasterGear development (Sound menu, `AMG_SOUNDMENU`), src/AmgSndMenu.asm (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission)*
+
+Other AHI drivers, such as WinUAE's or a sound card's, get no warning on AGA, and the RTG program never warns.
+
+**Why.** Paula stays the default because the reference route is Paula by cable, and every sound verdict so far was
+given on it. AHI stays visible on AGA because some users route the AGA picture through the PiStorm's HDMI, and others
+have a sound card. The warning is for one case only. On the test A1200 the AGA picture reaches the TV through a scaler
+on another input of an HDMI switch, and the switch and TV play only the shown input's sound, so the Pi's HDMI sound is
+never heard while the AGA picture is up. That is the display chain, not the emulator: the stream itself runs cleanly.
+A program can't see the chain, so it says what it can't check.
+
+**Evidence** (A1200, the module's test program `satest`, the same stream twice): with the AGA menu screen in front,
+598 callbacks, 0 underruns, no fallback, and nothing heard; with the RTG Workbench in front, 706 callbacks and the
+sound heard.
+
+**Look up.** AHI framework `DESIGN.md` (decision 3 and its 13 Dec update), commits 44f1728, 78d7330, test tools
+`asm/natscr.s`, `asm/ahiplay.s`; AmiMSX commit 440283d; AmiMasterGear commit 331a5ae; AmiGameBoy commit 0a2aefe; switches
+`AMG_SOUNDMENU`, `AGB_SOUNDMENU`.
+
+### A glitch on a 10 ms grid is the PC's recording, not the Amiga
+
+**Problem.** Four 10-minute recordings of the A1200's HDMI sound had 4 short glitches between them: a phase jump on
+both channels at once. The emulator's per-second records at those moments were clean.
+
+**What we did.** Checked where each glitch starts. Every one started exactly on a multiple of 480 samples, the PC
+capture's 10 ms packet, and lasted exactly one packet. The phase jump (±43.6 samples) is 480 modulo the tone's
+109.1-sample period: one packet lost or repeated. The Amiga side has no 10 ms grid (the spike's blocks are about 810
+samples, the driver's ring 16 ms). The glitches came while WinUAE was running on the same PC, one on the second a
+WinUAE run ended and the next began.
+
+**Why.** Four hits on that grid by chance is 1 in 480⁴. A glitch with the recorder's own period is the recorder's.
+
+**After.** Record listening material with nothing heavy running on the PC, and check any glitch against the capture
+grid before blaming the emulator.
+
+**Look up.** AHI framework `tools/capture_grid.py`, `results/a1200/capture-grid.txt`.
+
+### One line-in for both outputs: a Y lead, measured first
+
+**Problem.** A before/after listening pack needs the A1200's Paula output (its own audio lead) and its HDMI sound (the
+HDMI switch's analogue out). The PC has one line-in, so every pack needed a lead swap between batches.
+
+**What we did.** Both leads went into the line-in through a plain two-into-one lead, and both paths were measured
+against the single-lead recording before any pack was made. The first try showed the Paula side silent: the Amiga's
+audio lead was unplugged at the Amiga end, and with that leg open the HDMI side also read worse. With both legs
+connected:
+
+| | Single lead | Y lead, both connected |
+|---|---|---|
+| HDMI sine level | -12.6 dBFS | -22.4 dBFS |
+| HDMI crosstalk, left to right / right to left | -69 / -74 dB | -68 / -68 dB |
+| HDMI harmonic distortion | -76 to -80 dB | -76 to -85 dB |
+| Paula level | | -24 dBFS |
+| Paula crosstalk | | -82 dB |
+| Noise floor | -85 dBFS | -82 dBFS |
+| 50 Hz hum | -94 dBFS | -90 dBFS |
+
+**Why.** A plain Y wires the two outputs into each other, so each loads the other: here about 10 dB less level, and
+nothing worse. The packs are scaled to the same loudness, so the level drop does not matter. A Y lead is worth
+measuring, not assuming: a leg left open, or outputs that do not cope with the load, would show up in these numbers.
+
+**Evidence.** The Paula test tone measured -20 dB harmonic distortion, which looked alarming, but the test program
+plays a triangle wave on purpose. A triangle's 3rd, 5th and 7th harmonics sit at -19, -28 and -34 dB; the recording
+had -21, -30 and -38, a little lower after the A1200's output filter. Know the shape of your test signal before
+reading its distortion figure.
+
+**Look up.** AmiPCEngine `tools/sndrig/sndba.py` (`--lead both`).

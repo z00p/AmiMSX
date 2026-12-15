@@ -1,7 +1,8 @@
 ahi-framework (C:\AMD\ahi-framework, asm/), copied byte for byte. MIT licence, z00p.
-sndmode.s: at commit e708169 (12 Dec 2026, sndmode API 2: SmPick always preselects, sizes and
-centres AHI's requester, A2 = its font).
-sndahi.s, sndthaw.s: at commit 2b7e77a (9 Dec 2026; last changed there in 2e8f246, unchanged up
-to e708169; the same files AmiMasterGear vendored at f7128e4).
+sndmode.s: at commit 74f1b99 (14 Dec 2026, sndmode API 2: SmPick always preselects, sizes and
+centres AHI's requester, A2 = its font; SM_COLS characters wide, the font's tf_XSize).
+sndahi.s: at commit e6006fa (12 Dec 2026, sndahi API 2: watchdog sized from the mode's
+MaxPlaySamples, retries clear after SA_GOOD good frames, SA_SLOTS 16).
+sndthaw.s: at commit 2b7e77a (9 Dec 2026; last changed there in 2e8f246, unchanged up to e6006fa).
 sndout.s is not used: AmiMSX keeps its own Paula output (FMX/PSX). Fix bugs in ahi-framework
 first, then copy.

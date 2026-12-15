@@ -310,3 +310,36 @@ Each preset is the binary's own default prefs block with a few fields changed (`
 **Evidence.** A Workbench start was tested in WinUAE (`winuae/wb_preset_test.ps1`, 3 Oct 2026): the "AmiMSX 030" project icon in WBStartup started the emulator with its preferences (the menu showed "Sprites: 1 Frame").
 
 **Look up.** `tools/make_presets.py`, `tools/make_release.py` (icons), `Docs/CHANGES_4.x.md` ("Workbench" and "Options").
+
+## The user's documents
+
+### Read the documents as a user before each release candidate
+
+**Problem.** AmiPCEngine 3.2 RC1 (14 December 2026): the tester read the ReadMe and CHANGES on the A1200 and asked for a review of any wording that "does not make sense to a human reader or is obviously AI generated". The new sections had been written by an agent straight after the code. They were accurate, but they used the code's terms.
+
+**Before** (`docs/package/ReadMe.txt`, 3.2 RC1):
+
+    AHIMODE=AUTO|<mode ID>|OFF
+               the sound through AHI, on the mode given: ... Either wins over
+               the Sound menu's Output and AHI mode.
+    ...
+    - While a game runs the program has the machine and the system is
+      frozen.
+
+**After** (commit eb7e369):
+
+    AHIMODE=AUTO|<mode ID>|OFF
+               plays the sound through AHI on the mode given: ... The
+               ToolType overrides the Sound menu's Output and AHI mode;
+               without it, the Sound menu decides.
+    ...
+    - While a game runs, the program takes over the whole machine and the
+      system is frozen.
+
+*Source: AmiPCEngine 3.2, docs/package/ReadMe.txt (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission).*
+
+**Why.** An agent writes in the words of whatever it has just been reading: routine and register names, shorthand such as "the mix", clipped phrases such as "wins over", and long sentences held together by semicolons and brackets. Each sentence can be right while the whole reads like a commit log. The same pass found two claims nobody had checked: that a CD game had "filled the PiStorm's RAM" (the machine had 1.9 GB free), and that "most CD games" were hit by the long-name bug (only names over 26 characters were). Separately, the tester's photo of CHANGES.txt, which is made from Markdown and wrapped at 76 columns, showed a line broken short in the middle of a paragraph.
+
+**How we do it now.** After the documents are written and before the RC is staged, read every new paragraph as an Amiga user who has never seen the source. Rewrite anything that names a routine or a register, any sentence with more than one semicolon, any bracket that needs explaining, and any cause or number nobody measured. Then open the wrapped .txt files on the Amiga (or in a viewer of the same width) and look at the line ends. The check applies to the ReadMe, CHANGES, the Aminet readme, the GitHub release notes and the tester's "what to try" notes alike.
+
+**Look up.** AmiPCEngine commit eb7e369 (CHANGES, ReadMe, Aminet readme, release notes for 3.2).

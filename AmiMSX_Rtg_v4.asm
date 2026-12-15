@@ -629,6 +629,11 @@ RtgMAutoT:	DC.B	" (auto)",0
 RtgPlayOpen:
 	MOVEM.L	D0-D7/A0-A6,-(SP)
 	SF	RtgOn
+	IFD	DPACE
+	SF	RtgDb2			; (DPACE) one page until two have opened
+	SF	RtgDp60
+	SF	RtgDpLive
+	ENDC
 	TST.B	RtgWant
 	BEQ	RtgPOX
 RtgPOMode:
@@ -647,12 +652,29 @@ RtgPOMode:
 	BSR	RtgIdAttr
 	MOVE.L	D0,RtgSTD+4
 	MOVE.L	RtgModeID,RtgSTM+4
+	IFD	DPACE			; (DPACE) two pages, one above the other: the
+	MOVEQ	#0,D0			; hidden one drawn, then shown by ScrollVPort
+	MOVE.W	RtgH,D0			; (RtgFlip) at the display's refresh
+	ADD.L	D0,RtgSTH+4
+	ST	RtgDblT
+RtgPOOs:
+	ENDC
 	SUB.L	A0,A0
 	LEA	RtgSTags(PC),A1
 	MOVE.L	_INTUITIONBASE,A6
 	JSR	-612(A6)		; OpenScreenTagList
 	MOVE.L	D0,RtgScr
 	BNE.S	RtgPOOpen
+	IFD	DPACE
+	TST.B	RtgDblT			; two pages did not open: one, as before
+	BEQ.S	RtgPOOn1
+	SF	RtgDblT
+	MOVEQ	#0,D0
+	MOVE.W	RtgH,D0
+	MOVE.L	D0,RtgSTH+4
+	BRA.S	RtgPOOs
+RtgPOOn1:
+	ENDC
 	MOVE.L	RtgModeID,D0		; (5.7) a chosen mode that does not open:
 	CMP.L	RtgAutoID,D0		; the automatic one (this run; the prefs
 	BEQ	RtgPOX			; keep the choice)
@@ -661,6 +683,9 @@ RtgPOMode:
 	BSR	RtgModeLbl
 	BRA	RtgPOMode
 RtgPOOpen:
+	IFD	DPACE
+	MOVE.B	RtgDblT,RtgDb2
+	ENDC
 	MOVE.L	RtgGfx,A6		; Let the board show it first (two frames),
 	JSR	-270(A6)		; with no lock held: the VideoCore driver
 	JSR	-270(A6)		; switches and pans holding the board, and a
@@ -683,6 +708,16 @@ RtgPOOpen:
 	MOVEQ	#0,D0
 	MOVE.W	RtgRI+4,D0
 	MOVE.L	D0,RtgBpr
+	IFD	DPACE
+	MOVE.L	RtgMem,RtgMem0		; page 0 (shown at the start), page 1 below
+	MOVE.L	RtgMem,RtgMem1
+	TST.B	RtgDb2
+	BEQ.S	RtgPOP1
+	MULU.W	RtgH,D0
+	ADD.L	D0,RtgMem1
+	MOVE.L	RtgBpr,D0
+RtgPOP1:
+	ENDC
 	SF	RtgBpp4
 	CMP.B	#4,1(A0)
 	SEQ	RtgBpp4
@@ -722,6 +757,12 @@ RtgPOGeo:
 	MOVE.L	RtgMem,A0		; Clear the screen.
 	MOVE.L	RtgBpr,D0
 	MULU.W	RtgH,D0
+	IFD	DPACE
+	TST.B	RtgDb2			; (both pages)
+	BEQ.S	RtgPOCd
+	ADD.L	D0,D0
+RtgPOCd:
+	ENDC
 	LSR.L	#2,D0
 	BRA.S	RtgPOClE
 RtgPOCl:CLR.L	(A0)+
@@ -736,6 +777,22 @@ RtgPOClE:
 	MOVE.L	RtgP96,A6		; uses the board; until the takeover the
 	JSR	-54(A6)			; OS still runs (p96UnlockBitMap).
 	CLR.L	RtgLock
+	IFD	DPACE
+	MOVEQ	#0,D0			; draw on page 0, the one shown
+	BSR	RtgPgSel
+	SF	RtgShown
+	SF	RtgDrew
+	SF	RtgFill2
+	CLR.L	RtgDpFlips
+	CLR.L	RtgDpLate
+	CLR.L	RtgDpMax
+	CLR.L	RtgDpLast
+	CLR.L	RtgDpChip
+	TST.B	RtgDb2			; does ScrollVPort wait for a 60 Hz display?
+	BEQ.S	RtgPODc			; (OS alive, the lock let go, both pages black)
+	BSR	RtgDpCal
+RtgPODc:
+	ENDC
 	ST	RtgOn
 	BRA.S	RtgPOX
 RtgPOUnl:
@@ -765,6 +822,16 @@ RtgPCS:
 	ENDC
 	SF	RtgOn
 	SF	RtgNow
+	IFD	DPACE
+	TST.L	RtgDpTr+20		; (DPACE) timer.device, kept open for the flips' times
+	BEQ.S	RtgPCD
+	LEA	RtgDpTr,A1
+	MOVE.L	4.W,A6
+	JSR	-450(A6)		; CloseDevice
+	CLR.L	RtgDpTr+20
+RtgPCD:	SF	RtgDb2
+	SF	RtgDpLive
+	ENDC
 	TST.L	RtgLock
 	BEQ.S	RtgPCScr
 	MOVE.L	RtgBm,A0
@@ -1128,8 +1195,28 @@ RtgClrEv:
 	MOVEQ	#(RTGLINES/4)-1,D0
 RtgCEL:	CLR.L	(A0)+
 	DBF	D0,RtgCEL
+	ST	REGS+DesLinY+1		; (6.1) No page wrap line left (RtgWrap).
 	MOVEM.L	(SP)+,D0/A0
 	RTS
+
+; (6.1) RtgWrap. DesLinY is the display line where the page wraps (256 -
+; R#23), set at the frame start (MiraInter0) and by R#23 writes (VDP17),
+; which write that line's R#2 and R#23 into TabRasDATA. An R#23 write after
+; that line has passed raises an event there (TabRasCMDS) so the copper list
+; keeps the wrap. ActCopperLine raises it itself and sets DesLinY to none
+; (FFh) at the frame's end; RTG frames skip ActCopperLine, so DesLinY stayed
+; set and the next R#23 write in the frame's VBlank raised the event for the
+; NEXT frame, with that line's TabRasDATA as the next frame left it. RTG
+; reads VRAM line (line + R#23) AND 255 itself (RtgBg) and needs no wrap
+; event, so RtgFrame and RtgClrEv end the frame's wrap line as
+; ActCopperLine does. Zanac EX Enhanced: its play splits the screen each
+; frame (VBlank: R#23 = D8h, R#2 = page 1 for the score bar; line 13: the
+; playfield's R#23 and R#2 = page 0). When the playfield's R#23 went from
+; D8h to D7h, the stale event at line 40 (256 - D8h) read what MiraInter0
+; had just written there for the score bar's R#23 = D8h: page 1. So once
+; every 256 scroll lines the playfield from line 40 down showed VRAM page 1
+; (the tile store) for one frame. Other games: the event put last frame's
+; R#23 below the wrap line (a one-line step there in a scrolling picture).
 
 ; ---------------------------------------------------------------------------
 ; (4.5) SCREEN 5 VDP commands on VRAM, for RTG frames. On AGA the commands
@@ -2009,6 +2096,9 @@ R5RbN:	ADDQ.L	#1,A6
 	CNOP	0,4
 RtgFrame:
 	MOVEM.L	D0-D7/A0-A6,-(SP)
+	IFD	DPACE
+	BSR	RtgDpChk		; (DPACE) AHI no longer plays: the page shown
+	ENDC
 	IFD	RTGSNAPHK		; (test builds: after a key-script SNAP)
 	TST.W	SnapHold
 	BEQ.S	RtgFrSH
@@ -2143,6 +2233,9 @@ RtgFrB6:MOVE.B	D0,RfBord
 	MOVE.B	TabRasDATA+5,RfR27
 	MOVE.B	TabRasDATA+6,RfR25
 	MOVE.B	TabRasDATA+7,RfR26
+	IFD	ZANDBG
+	BSR	ZanFrS			; (debug) this frame's record
+	ENDC
 	IFD	RTGDBG
 	MOVE.B	RfR2,RtgDb0R2
 	MOVE.B	RfR23,RtgDb0R23
@@ -2240,6 +2333,9 @@ RtgFrEL:
 	BEQ.S	RtgFrE1
 	MOVE.B	1(A1),RfR2
 	MOVE.B	4(A1),RfR23
+	IFD	ZANDBG
+	BSR	ZanEv			; (debug) a pointer event below line 0
+	ENDC
 RtgFrE1:BTST	#1,D6
 	BEQ.S	RtgFrE2
 	MOVE.B	3(A1),RfR18
@@ -2264,6 +2360,13 @@ RtgFrE3:BTST	#3,D6
 	CMP.B	#1,(A0,D7.W)
 	SEQ	RfBlank
 RtgFrEvX:
+	IFD	ZANDBG
+	CMP.W	#100,D7			; (debug) line 100's R#2 and R#23
+	BNE.S	RtgFrZ1
+	MOVE.B	RfR2,ZanCur+4
+	MOVE.B	RfR23,ZanCur+5
+RtgFrZ1:
+	ENDC
 	CMP.W	RfN,D7
 	BCC	RtgFrNext		; (events below the display: used up only)
 ; The line's mode and tables.
@@ -2364,13 +2467,82 @@ RtgFrNext:
 	MOVE.W	D0,D1
 	BSR	RtgBRow
 RtgFrBX:SF	RtgFull
+	IFD	DPACE
+	ST	RtgDrew			; (DPACE) a frame drawn: AhiW60 shows it
+	TST.B	RtgFill2
+	BEQ.S	RtgFrD2
+	SUBQ.B	#1,RtgFill2
+	BEQ.S	RtgFrD2
+	ST	RtgFull			; (two pages: the fill again, on the other one)
+RtgFrD2:
+	ENDC
+	ST	REGS+DesLinY+1		; (6.1) No page wrap line left (RtgWrap).
 	IFD	RTGDBG
 	BSR	RtgDbgStrip
 	LEA	RdRend,A0
 	BSR	RtgTime
 	ENDC
+	IFD	ZANDBG
+	BSR	ZanFrE			; (debug) the record into the ring
+	ENDC
 	MOVEM.L	(SP)+,D0-D7/A0-A6
 	RTS
+
+	IFD	ZANDBG
+; (debug, Zanac EX play glitch) One 16-byte record per RTG frame in ZanBuf
+; (PerfDump writes "ZANG", count.L, ring): KeyFrN.w; line 0's R#2, R#23;
+; line 100's R#2, R#23; the count of pointer events in lines 1 to RfN-1,
+; then the first two as line, R#2, R#23. No stack.
+ZanFrS:	MOVEM.L	D0/A0,ZanSv
+	LEA	ZanCur,A0
+	CLR.L	(A0)
+	CLR.L	4(A0)
+	CLR.L	8(A0)
+	CLR.L	12(A0)
+	MOVE.W	KeyFrN+2,(A0)
+	MOVE.B	RfR2,2(A0)
+	MOVE.B	RfR23,3(A0)
+	MOVEM.L	ZanSv,D0/A0
+	RTS
+ZanEv:	TST.W	D7
+	BEQ.S	ZanEvX
+	CMP.W	RfN,D7
+	BCC.S	ZanEvX
+	MOVEM.L	D0/A0,ZanSv
+	LEA	ZanCur,A0
+	MOVEQ	#0,D0
+	MOVE.B	6(A0),D0
+	ADDQ.B	#1,6(A0)
+	CMP.W	#2,D0
+	BCC.S	ZanEvY
+	MULU.W	#3,D0
+	LEA	8(A0,D0.W),A0
+	MOVE.B	D7,(A0)+
+	MOVE.B	RfR2,(A0)+
+	MOVE.B	RfR23,(A0)
+ZanEvY:	MOVEM.L	ZanSv,D0/A0
+ZanEvX:	RTS
+ZanFrE:	MOVEM.L	D0/A0-A1,ZanSv
+	MOVE.L	ZanPtr,A1
+	CMP.L	#0,A1
+	BNE.S	ZanFrP
+	LEA	ZanBuf,A1
+ZanFrP:	LEA	ZanCur,A0
+	MOVE.L	(A0)+,(A1)+
+	MOVE.L	(A0)+,(A1)+
+	MOVE.L	(A0)+,(A1)+
+	MOVE.L	(A0)+,(A1)+
+	CMP.L	#ZanEnd,A1
+	BCS.S	ZanFrW
+	LEA	ZanBuf,A1
+ZanFrW:	MOVE.L	A1,ZanPtr
+	ADDQ.L	#1,ZanN
+	MOVEM.L	ZanSv,D0/A0-A1
+	RTS
+ZanSv:	DC.L	0,0,0
+ZanPtr:	DC.L	0
+ZanCur:	DC.L	0,0,0,0
+	ENDC
 
 	IFD	RTGDBG
 ; (debug) D0.L = the CIA-B TOD counter (24 bits, one count a native HSYNC):
@@ -2809,10 +2981,20 @@ RtgFiP:	MOVE.L	D0,(A0)+
 	DBF	D1,RtgFiP
 	ADD.L	RtgBpr,A1
 	DBF	D3,RtgFiR
+	IFD	DPACE
+	MOVE.L	RtgLVp,A0		; Line caches: invalid (the drawn page's).
+	ELSE
 	LEA	RtgLV,A0		; Line caches: invalid.
+	ENDC
 	MOVE.W	#RTGLINES-1,D1
 RtgFiK:	SF	(A0)+
 	DBF	D1,RtgFiK
+	IFD	DPACE
+	TST.B	RtgFill2		; (DPACE) the next frame fills the other page
+	BNE.S	RtgFiD2			; too (RtgFrBX)
+	MOVE.B	#2,RtgFill2
+RtgFiD2:
+	ENDC
 	MOVEM.L	(SP)+,D0-D5/A0-A1
 	RTS
 
@@ -3797,11 +3979,21 @@ RtgPuK:
 	BTST	#0,RfMAt		; (4.6) A wide line (512 dots): another
 	BEQ.S	RtgPuKw			; key, 512 bytes cached.
 	NOT.L	D0
-RtgPuKw:LEA	RtgLK,A0
+RtgPuKw:
+	IFD	DPACE			; (DPACE) the drawn page's line cache
+	MOVE.L	RtgLKp,A0
+	MOVE.L	RtgLVp,A1
+	ELSE
+	LEA	RtgLK,A0
 	LEA	RtgLV,A1
+	ENDC
 	MOVE.W	D7,D1
 	MULU.W	#512,D1
+	IFD	DPACE
+	MOVE.L	RtgLCp,A2
+	ELSE
 	LEA	RtgLC,A2
+	ENDC
 	ADD.L	D1,A2			; A2 = the line's cache
 	IFD	RTGNOCACHE		; (debug: every line, every frame)
 	BRA.S	RtgPuNew
@@ -3819,8 +4011,13 @@ RtgPuKw:LEA	RtgLK,A0
 RtgPuC:	CMP.L	(A0)+,(A1)+
 	DBNE	D1,RtgPuC
 	BEQ	RtgPuHt			; (all 64 equal)
+	IFD	DPACE
+	MOVE.L	RtgLKp,A0
+	MOVE.L	RtgLVp,A1
+	ELSE
 	LEA	RtgLK,A0
 	LEA	RtgLV,A1
+	ENDC
 RtgPuNew:
 	IFD	RTGDBG
 	ADDQ.W	#1,RtgDbgW
@@ -4687,6 +4884,232 @@ RtgMWD1:	DC.L	0,0		; its width / ModeID and height
 RtgMLabel:	DC.B	"RTG not in use      ",0,0,0,0	; (5.7) the menu's mode line (as long
 					; as "RTG 1920x1080 (auto)" for the menu's width; AGA keeps it)
 RtgMFrom:	DC.B	0		; (5.7) 0 automatic, 1 the word, 2 the prefs / menu
+	IFD	DPACE
+; ---------------------------------------------------------------------------
+; (6.1, DPACE) RTG display pacing. The PiStorm's HDMI runs at 60.00 Hz while a
+; 60 Hz MSX game puts the A1200's chipset in NTSC timing, 59.51 Hz: paced by
+; the chipset's copper tick, the HDMI showed one frame twice about every 2 s.
+; Here the play screen has two pages (one bitmap twice the mode's height): the
+; frame is drawn on the hidden one, and ScrollVPort shows it, returning at the
+; display's next refresh (the Emu68 VideoCore busy-waits for it); that return
+; paces the frame instead of the tick (AhiW60), and the sound's frame is
+; 1/60 s (FMXFrCC 59115 colour clocks: N 800 at 48 kHz, SaSetFrame).
+; Only while AHI plays (StYield: the flip on the task's stack, the OS let in),
+; with the display found to run at 60 Hz at the screen's open (RtgDpCal), the
+; machine at 60 Hz (FMXLines 262), Speed Normal and the frame on RTG; else
+; the drawn page is the shown one and the chipset paces, as before.
+; As AmiGameBoy 2.8 (gbc_dpcal, the Forbid around ScrollVPort: the HDMI sound
+; driver's worker would take the CPU across the blank) and AmiMasterGear's
+; AmgRtgVbCal (pans 2 ms apart; a pan to the page shown, or one started in
+; the blank just after a return, comes back at once).
+
+; D0.B = the page to draw on (0, 1): RtgMem and the line cache's pointers.
+; Keeps every register.
+	CNOP	0,4
+RtgPgSel:
+	MOVE.B	D0,RtgDrawPg
+	BNE.S	RtgPgS1
+	MOVE.L	RtgMem0,RtgMem
+	MOVE.L	#RtgLK,RtgLKp
+	MOVE.L	#RtgLV,RtgLVp
+	MOVE.L	#RtgLC,RtgLCp
+	RTS
+RtgPgS1:MOVE.L	RtgMem1,RtgMem
+	MOVE.L	#RtgLK2,RtgLKp
+	MOVE.L	#RtgLV2,RtgLVp
+	MOVE.L	#RtgLC2,RtgLCp
+	RTS
+
+; StYield's body (the task's stack, the OS let in): show the drawn page. The
+; pan returns at the display's next refresh. Its time (E clock) since the last
+; one: over 1.5 refreshes is a missed one (RtgDpLate), over 5 a restart.
+; Keeps every register.
+RtgFlip:
+	MOVEM.L	D0-D1/A0-A1/A6,-(SP)
+	MOVE.L	RtgScr,A0
+	LEA	$2C(A0),A0		; sc_ViewPort
+	MOVE.L	36(A0),A1		; vp_RasInfo
+	MOVEQ	#0,D0
+	TST.B	RtgDrawPg
+	BEQ.S	RtgFl0
+	MOVE.W	RtgH,D0
+RtgFl0:	MOVE.W	D0,10(A1)		; ri_RyOffset
+	MOVE.L	A0,-(SP)
+	MOVE.L	4.W,A6
+	JSR	-132(A6)		; Forbid (no task switch in the busy-wait)
+	MOVE.L	(SP)+,A0
+	MOVE.L	RtgGfx,A6
+	JSR	-588(A6)		; ScrollVPort
+	MOVE.L	4.W,A6
+	JSR	-138(A6)		; Permit
+	MOVE.B	RtgDrawPg,RtgShown
+	ADDQ.L	#1,RtgDpFlips
+	TST.L	RtgDpTr+20
+	BEQ.S	RtgFlX
+	BSR	RtgDcNow
+	MOVE.L	D0,D1
+	SUB.L	RtgDpLast,D1
+	MOVE.L	D0,RtgDpLast
+	CMP.L	#RTGDPPER*5,D1		; a restart (the first flip, after the menu)
+	BCC.S	RtgFlX
+	CMP.L	RtgDpMax,D1
+	BLS.S	RtgFl1
+	MOVE.L	D1,RtgDpMax
+RtgFl1:	CMP.L	#RTGDPPER*3/2,D1
+	BCS.S	RtgFlX
+	ADDQ.L	#1,RtgDpLate
+RtgFlX:	MOVEM.L	(SP)+,D0-D1/A0-A1/A6
+	RTS
+
+; The end of each AHI frame wait (AhiW60): the next frame's page. Display
+; pacing while the display runs at 60 Hz, AHI plays, the machine runs at
+; 60 Hz, Speed is Normal and the frame is on RTG; a change resyncs the sound's
+; frame (FMXSync) and fills the page now drawn afresh. Keeps every register.
+RtgDpNext:
+	MOVEM.L	D0-D1,-(SP)
+	MOVEQ	#0,D1
+	SF	RtgDrew
+	TST.B	RtgDp60
+	BEQ.S	RtgDN1
+	TST.B	AhiPlay
+	BEQ.S	RtgDN1
+	TST.B	RtgNow
+	BEQ.S	RtgDN1
+	TST.B	DirPrefs+$7E
+	BNE.S	RtgDN1
+	CMP.W	#262,FMXLines
+	BNE.S	RtgDN1
+	MOVEQ	#1,D1
+RtgDN1:	CMP.B	RtgDpLive,D1
+	BEQ.S	RtgDN2
+	MOVE.B	D1,RtgDpLive
+	SF	FMXSync			; the sound's frame again (FMXSetN, AhiSetFr)
+	ST	RtgFull			; the page now drawn: filled afresh
+RtgDN2:	MOVE.B	RtgShown,D0
+	TST.B	D1
+	BEQ.S	RtgDN3
+	EOR.B	#1,D0
+RtgDN3:	BSR	RtgPgSel
+	MOVEM.L	(SP)+,D0-D1
+	RTS
+
+; RtgFrame's start: with AHI no longer playing (a fall to Paula, Wait60fps
+; then paced by the chipset, no flip), draw on the page shown. Uses D0.
+RtgDpChk:
+	TST.B	AhiPlay
+	BNE.S	RtgDCk1
+	MOVE.B	RtgShown,D0
+	CMP.B	RtgDrawPg,D0
+	BEQ.S	RtgDCk0
+	BSR	RtgPgSel
+	ST	RtgFull
+RtgDCk0:TST.B	RtgDpLive
+	BEQ.S	RtgDCk1
+	SF	RtgDpLive
+	SF	FMXSync
+RtgDCk1:RTS
+
+; RtgPlayOpen (OS alive, both pages black, no lock held): six pans between the
+; pages (1, 0, 1, 0, 1, 0: page 0 shown at the end), each 2 ms after the last
+; one's return, timed on the E clock under Forbid: 3 of the 6 gaps at
+; 57.5-62.5 Hz set RtgDp60 (timer.device then kept open for RtgFlip). A pan
+; that returns at once (uaegfx in WinUAE) or a 50 Hz display: clear.
+RTGDPPER	= 709379/60		; E clocks (709379 Hz) a refresh at 60 Hz
+RTGDPLO		= 709379*2/125		; at 62.5 Hz
+RTGDPHI		= 709379*2/115		; at 57.5 Hz
+RTGDPGAP	= 1419			; 2 ms
+RtgDpCal:
+	MOVEM.L	D0-D2/D6-D7/A0-A1/A6,-(SP)
+	LEA	RtgDpTn(PC),A0
+	MOVEQ	#0,D0
+	LEA	RtgDpTr,A1
+	MOVEQ	#0,D1
+	MOVE.L	4.W,A6
+	JSR	-444(A6)		; OpenDevice (only the base is used)
+	TST.L	D0
+	BNE	RtgDcF
+	JSR	-132(A6)		; Forbid
+	BSR	RtgDcNow
+	MOVE.L	D0,D6			; the last pan's return
+	MOVEQ	#0,D2			; gaps at 60 Hz
+	MOVEQ	#6-1,D7
+RtgDcL:	MOVE.L	RtgScr,A0
+	LEA	$2C(A0),A0		; sc_ViewPort
+	MOVE.L	36(A0),A1		; vp_RasInfo
+	MOVEQ	#0,D0
+	BTST	#0,D7
+	BEQ.S	RtgDcP
+	MOVE.W	RtgH,D0
+RtgDcP:	MOVE.W	D0,10(A1)		; ri_RyOffset
+	MOVE.L	RtgGfx,A6
+	JSR	-588(A6)		; ScrollVPort
+	BSR	RtgDcNow
+	MOVE.L	D0,D1
+	SUB.L	D6,D1
+	MOVE.L	D0,D6
+	MOVE.L	D1,(RtgDpGaps.L,D7.W*4)
+	CMP.L	#RTGDPLO,D1
+	BCS.S	RtgDcN
+	CMP.L	#RTGDPHI,D1
+	BHI.S	RtgDcN
+	ADDQ.W	#1,D2
+RtgDcN:	BSR	RtgDcNow		; 2 ms out of the blank: the next pan waits
+	SUB.L	D6,D0			; a whole refresh
+	CMP.L	#RTGDPGAP,D0
+	BCS.S	RtgDcN
+	DBF	D7,RtgDcL
+	MOVE.L	4.W,A6
+	JSR	-138(A6)		; Permit
+	MOVE.W	D2,RtgDpHits
+	CMP.W	#3,D2
+	BCS.S	RtgDcC
+	ST	RtgDp60
+	MOVE.L	D6,RtgDpLast
+	BRA.S	RtgDcX
+RtgDcC:	LEA	RtgDpTr,A1
+	JSR	-450(A6)		; CloseDevice
+RtgDcF:	CLR.L	RtgDpTr+20
+RtgDcX:	MOVEM.L	(SP)+,D0-D2/D6-D7/A0-A1/A6
+	RTS
+RtgDcNow:				; the E clock's low long -> D0
+	MOVEM.L	D1/A0-A1/A6,-(SP)
+	MOVE.L	RtgDpTr+20,A6		; io_Device = TimerBase
+	LEA	RtgDpEv,A0
+	JSR	-60(A6)			; ReadEClock
+	MOVE.L	RtgDpEv+4,D0
+	MOVEM.L	(SP)+,D1/A0-A1/A6
+	RTS
+RtgDpTn:	DC.B	"timer.device",0
+	EVEN
+
+	IFD	AHISTATS
+; (test) AhiReport's second line: the display pacing's counts.
+RtgDpRep:
+	LEA	AhiArgv,A1
+	MOVEQ	#0,D0
+	MOVE.B	RtgDb2,D0
+	MOVE.L	D0,(A1)+
+	MOVE.B	RtgDp60,D0
+	MOVE.L	D0,(A1)+
+	MOVE.W	RtgDpHits,D0
+	MOVE.L	D0,(A1)+
+	LEA	RtgDpGaps+24,A0		; (stored from the last: in pan order)
+	MOVEQ	#6-1,D1
+RtgDRp:	MOVE.L	-(A0),(A1)+
+	DBF	D1,RtgDRp
+	MOVE.L	RtgDpFlips,(A1)+
+	MOVE.L	RtgDpLate,(A1)+
+	MOVE.L	RtgDpChip,(A1)+
+	MOVE.L	RtgDpMax,(A1)+
+	LEA	RtgDpFmt(PC),A0
+	LEA	AhiArgv,A1
+	RTS
+RtgDpFmt:	DC.B	"dp pages2 %ld dp60 %ld hits %ld gaps %ld %ld %ld %ld %ld %ld "
+	DC.B	"flips %ld late %ld chipframes %ld maxgap %ld",10,0
+	EVEN
+	ENDC
+	ENDC
+
 	EVEN
 	INCLUDE	"rtgmode_data.s"	; (5.7) the mode kit's variables
 RtgScr:		DC.L	0
@@ -4694,6 +5117,30 @@ RtgBm:		DC.L	0
 RtgLock:	DC.L	0
 RtgRI:		DS.L	3		; RenderInfo: Memory, BytesPerRow, -, format
 RtgMem:		DC.L	0
+	IFD	DPACE
+RtgMem0:	DC.L	0		; (DPACE) page 0, page 1
+RtgMem1:	DC.L	0
+RtgLKp:		DC.L	RtgLK		; the drawn page's line cache
+RtgLVp:		DC.L	RtgLV
+RtgLCp:		DC.L	RtgLC
+RtgDpLast:	DC.L	0		; the E clock at the last flip's return
+RtgDpFlips:	DC.L	0		; counts (AHISTATS)
+RtgDpLate:	DC.L	0
+RtgDpChip:	DC.L	0
+RtgDpMax:	DC.L	0
+RtgDpEv:	DS.L	2		; EClockVal
+RtgDpGaps:	DS.L	6
+RtgDpHits:	DC.W	0
+RtgDb2:		DC.B	0		; the screen has two pages
+RtgDblT:	DC.B	0
+RtgDp60:	DC.B	0		; ScrollVPort waits for a 60 Hz display
+RtgDpLive:	DC.B	0		; this frame's page: the hidden one, the display paces
+RtgShown:	DC.B	0		; the page shown
+RtgDrawPg:	DC.B	0		; the page drawn on
+RtgDrew:	DC.B	0		; RtgFrame drew this frame
+RtgFill2:	DC.B	0		; the fill again on the other page (RtgFrBX)
+		EVEN
+	ENDC
 RtgHMem:	DC.L	0		; blended: RTGHSIZE bytes (RtgBlSet)
 RtgHCol:	DC.L	0		; in it: 12-bit colour -> h(pixel)
 RtgHExt:	DC.L	0		; in it (32-bit): wide lines' dots 256-511
@@ -4838,6 +5285,13 @@ RtgLK:		DS.L	RTGLINES	; line cache: key (palette, x),
 RtgLV:		DS.B	RTGLINES	; valid,
 		EVEN
 RtgLC:		DS.B	RTGLINES*512	; the line's 256 indices (512: wide).
+	IFD	DPACE
+RtgLK2:		DS.L	RTGLINES	; (DPACE) page 1's line cache
+RtgLV2:		DS.B	RTGLINES
+		EVEN
+RtgLC2:		DS.B	RTGLINES*512
+RtgDpTr:	DS.B	40		; timerequest (timer.device's base: io_Device)
+	ENDC
 		DS.B	64		; (sprites up to 32 dots left of 0, x2 wide)
 RtgLB:		DS.B	512+64		; the line being drawn
 RtgBgBuf:	DS.B	16+512+16
@@ -4845,4 +5299,10 @@ RtgP6B:		DS.B	128		; (SCREEN 6: the line's two plane rows)
 RtgSp:		DS.B	8*9		; the line's sprites (+ sentinel)
 RtgRow:		DS.L	RTGMAXW
 RtgRowD:	DS.L	RTGMAXW		; the dimmed row (scanlines)
+	IFD	ZANDBG
+ZanHdr:		DS.L	1		; (debug) "ZANG" (PerfDump)
+ZanN:		DS.L	1
+ZanBuf:		DS.B	16*8192
+ZanEnd:
+	ENDC
 	SECTION	MSX2,CODE

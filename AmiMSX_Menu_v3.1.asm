@@ -593,6 +593,12 @@ PerfDNm:
 	MOVE.L	#8+8*16384,D3
 	BSR	WRITEFILE
 	ENDC
+	IFD	ZANDBG
+	MOVE.L	#"ZANG",ZanHdr		; (debug) the RTG frames' pointer events
+	MOVE.L	#ZanHdr,D2
+	MOVE.L	#8+16*8192,D3
+	BSR	WRITEFILE
+	ENDC
 	IFD	TURBOR
 ; (turbo R debug) at the exit: "TRDB", the registers SALIR saved (DEBUG:
 ; the Z80 or R800 state, A5 the host PC), the interrupted 68k PC, the
@@ -699,6 +705,19 @@ TRDb2:	MOVE.L	(A1)+,(A0)+
 	MOVE.L	#StkRec,D2
 	MOVEQ	#32,D3
 	BSR	WRITEFILE
+	ENDC
+	IFD	FMAREC			; (Accurate FM check build) the record,
+	MOVE.L	FmaRecP,D3		; then its length and "FMAR" (last).
+	BEQ.S	PerfDFa
+	SUB.L	#FmaRecB,D3
+	MOVE.L	D3,FmaRecTl
+	MOVE.L	#"FMAR",FmaRecTl+4
+	MOVE.L	#FmaRecB,D2
+	BSR	WRITEFILE
+	MOVE.L	#FmaRecTl,D2
+	MOVEQ	#8,D3
+	BSR	WRITEFILE
+PerfDFa:
 	ENDC
 	BSR	CLOSEFILE
 PerfDFin:
@@ -843,6 +862,9 @@ PROGRAMA:
 RtgScanMenuOn:
 	IFD	AHI
 	JSR	AhiMenuInit		; (6.0) AHI: RTG and a 68040/060, else greyed
+	ENDC
+	IFD	FMACC
+	JSR	FmaMenuInit		; (6.x) FM Engine: a 68040/060, else greyed
 	ENDC
 	JSR	SETUPSCREEN
 	TST.L	D0			; (4.0) No screen (low chip RAM): out.
@@ -7217,6 +7239,13 @@ PONPREFS:
 	IFD	AHI
 	JSR	AhiShowTicks			; (6.0) Sound Output: Paula / AHI
 	ENDC
+	IFD	FMACC
+	TST.B	PrefFma				; (6.x) FM Engine: Fast / Accurate
+	SNE	D0
+	BFINS	D0,MSX2NewMenuFE1+10{7:1}
+	NOT.B	D0
+	BFINS	D0,MSX2NewMenuFE0+10{7:1}
+	ENDC
 	MOVE.B	PrefScan,D0			; RTG scanlines (Emulation > RTG Scanlines):
 	JSR	ScanSet				; the prefs' choice, if one, wins
 	JSR	ScanCode			; over the ToolType SCANLINES;
@@ -7356,6 +7385,12 @@ KeyOpt9:
 	BNE.S	KeyOpt9b
 	MOVE.B	7(A0),PrefMix
 KeyOpt9b:
+	IFD	FMACC
+	CMP.B	#11,5(A0)		; 11 = FM Engine (PrefFma, this run:
+	BNE.S	KeyOpt9c		; 0 Tables, 1 Accurate).
+	MOVE.B	7(A0),PrefFma
+KeyOpt9c:
+	ENDC
 	CMP.B	#9,5(A0)		; 9 = RTG scanlines, a PrefScan code
 	BNE.S	KeyOptNx		; (this run only).
 	MOVE.L	D0,-(SP)
@@ -7470,6 +7505,13 @@ ACTUPREFS:
 	BSR	MixFromGUI		; Sound mix (4.7).
 	IFD	AHI
 	JSR	AhiFromGUI		; (6.0) Sound Output
+	ENDC
+	IFD	FMACC
+	MOVE.L	#MN_FmaAcc,D0		; (6.x) FM Engine: Accurate ticked
+	BSR	COGECHECK
+	SNE	D0
+	AND.B	#1,D0
+	MOVE.B	D0,PrefFma
 	ENDC
 	MOVEQ	#0,D2			; RTG scanlines: sub-items 0-6 =
 ScnFG:	MOVE.L	D2,D0			; PrefScan 1-7 (none ticked: as it
@@ -7674,11 +7716,25 @@ PrefAhiMode:	DC.L	0		; (6.0) the AHI mode (Emulation > AHI Mode >
 					; = Automatic, AHI Prefs' default (older
 					; file: 0). File byte 978.
 	ENDC
+	IFD	FMACC
+	IFND	AHI
+		DS.B	6		; (PrefFma: file byte 982 in every build)
+	ENDC
+PrefFma:	DC.B	0		; (6.x, -DFMACC) FM Engine (Emulation > FM
+					; Engine): 0 = Fast, FMX (older file: 0),
+					; 1 = Accurate. File byte 982.
+		DC.B	0		; (unused: even)
+	ENDC
 FINPREFS:
 BUCPREFS=FINPREFS-DIRPREFS
 	IFD	AHI
 	IFNE	PrefAhiMode-DIRPREFS-978
 	FAIL	"PrefAhiMode is not file byte 978"
+	ENDC
+	ENDC
+	IFD	FMACC
+	IFNE	PrefFma-DIRPREFS-982
+	FAIL	"PrefFma is not file byte 982"
 	ENDC
 	ENDC
 
@@ -7865,6 +7921,9 @@ SIREINTM:
 	JSR	RtgPlayClose		; (4.5) the RTG play screen, OS back.
 	IFD	AHI
 	JSR	AhiTitle		; (AHI) what the play sounded on
+	ENDC
+	IFD	FMACC
+	JSR	FmaTitle		; (Accurate FM) "FM: Accurate" if it played
 	ENDC
 	ENDC
 	IFD	TRACE
@@ -8505,6 +8564,7 @@ EJECMENU:
 PUNTEROSMENU:
 	DC.L	MM_Project
 	DC.L	MM_Emulation
+	DC.L	MM_Sound		; (6.1)
 	DC.L	MM_Input
 	DC.L	MM_Disks
 	DC.L	MM_Carts
@@ -8529,18 +8589,24 @@ MM_Emulation:
 	MJ	MM_Emulation,MN_Speed,MS_Speed
 	MJ	MM_Emulation,MN_JapID,CONTROLRET
 	MJ	MM_Emulation,MN_Kanji,CONTROLRET
-	MJ	MM_Emulation,MN_EmulationBar0,CONTROLRET
-	MJ	MM_Emulation,MN_Mix,MS_Mix
-	MJ	MM_Emulation,MN_Filter,CONTROLRET
-	IFD	AHI
-	MJ	MM_Emulation,MN_AhiOut,MS_AhiOut
-	MJ	MM_Emulation,MN_AhiMode,MS_AhiMode
-	ENDC
 	MJ	MM_Emulation,MN_EmulationBar1,CONTROLRET
 	MJ	MM_Emulation,MN_Scan,MS_Scan
 	MJ	MM_Emulation,MN_RtgMode,MS_RtgMode
 	MJ	MM_Emulation,MN_ScrMode,MS_ScrMode
 	MJEND	MM_Emulation,NI_Emulation
+
+MM_Sound:				; (6.1) the sound items, out of Emulation
+	MJ	MM_Sound,MN_Mix,MS_Mix
+	IFD	FMACC
+	MJ	MM_Sound,MN_FmaEng,MS_FmaEng
+	ENDC
+	MJ	MM_Sound,MN_Filter,CONTROLRET
+	IFD	AHI
+	MJ	MM_Sound,MN_SoundBar0,CONTROLRET
+	MJ	MM_Sound,MN_AhiOut,MS_AhiOut
+	MJ	MM_Sound,MN_AhiMode,MS_AhiMode
+	ENDC
+	MJEND	MM_Sound,NI_Sound
 
 MM_Input:
 	MJ	MM_Input,MN_Joy2,CONTROLRET
@@ -8617,14 +8683,20 @@ MS_RtgMode:				; (5.7) RTG Screen Mode
 	MJEND	MS_RtgMode,NS_RtgMode
 	IFD	AHI
 MS_AhiOut:				; (6.0) Sound Output (ticks: ACTUPREFS)
-	MJS	MS_AhiOut,MN_AhiPaula,CONTROLRET
-	MJS	MS_AhiOut,MN_AhiOn,CONTROLRET
+	MJS	MS_AhiOut,MN_AhiPaula,AhiOutPick	; (6.1: AhiOutPick only notes a switch
+	MJS	MS_AhiOut,MN_AhiOn,AhiOutPick	; to AHI for the AGA requester)
 	MJEND	MS_AhiOut,NS_AhiOut
 MS_AhiMode:				; (6.0) AHI Mode
 	MJS	MS_AhiMode,MN_AhiNow,CONTROLRET
 	MJS	MS_AhiMode,MN_AhiPick,AhiModePick
 	MJS	MS_AhiMode,MN_AhiAuto,AhiModeAuto
 	MJEND	MS_AhiMode,NS_AhiMode
+	ENDC
+	IFD	FMACC
+MS_FmaEng:				; (6.x) FM Engine (ticks: ACTUPREFS)
+	MJS	MS_FmaEng,MN_FmaTab,CONTROLRET
+	MJS	MS_FmaEng,MN_FmaAcc,FmaWarn
+	MJEND	MS_FmaEng,NS_FmaEng
 	ENDC
 
 MS_Speed:

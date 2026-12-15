@@ -70,6 +70,30 @@ VDP2L0L:
 
 **Rule of thumb.** When the display is built from a snapshot of a finished frame but some state is written straight into the planes, a fast CPU can run ahead of the beam and mix the two. Decide for each kind of write whether it lands in the live display or in the next one, and make them agree.
 
+### Scroll, edge sprites and tiles must change on the same Amiga frame (Lilly's Saga)
+
+**Problem.** Lilly's Saga scrolls sideways 2 dots a frame with R#18 and hides the seam with solid sprites down both edges of the playfield, moved in step with R#18. Every fourth frame the game also shifts the tiles a whole column in VRAM. On AGA a tester saw a dark column come and go at both edges (6.0, 68030 and PiStorm). The first fix cured the edges but made the whole background jitter by a tile on a PiStorm (6.1 Test3). RTG was clean throughout: it draws the whole picture in one go.
+
+**Before** (AmiMSX 6.0): the R#18 shift went into the copper list before the sprite pass, and the sprite pointers only after it. An Amiga frame that started in between showed the new scroll under the old sprites, so the cover slid off the seam.
+
+**First fix** (6.1 Test3): hold the shift back and commit it with the sprite pointers, once the beam is clear of the top lines that read them (about line 45). The edges were right, but the tiles are drawn straight into the shown bitplanes. On a machine that keeps up, the render starts at the frame tick (about line 250 of 313), so the new tile column was on screen a frame before its shift: the background jumped back a tile on every coarse step.
+
+**After** (AmiMSX 6.1, commit bf2e4a6; SCREEN 4 on AGA, sprites every frame, Smooth display off only):
+```
+Emula1Frame: ...  EsPass        ; before the frame wait, in idle time: the pending shift and
+                                ; the sprite pass go into the hidden sprite buffer
+E1FAcl:      ...  EsCommit      ; on time, after the tick, in the bottom border: the shift,
+                                ; the sprite pointers and the line list switch together
+RendDbOk:    ...  EsCommit      ; late frame: switch just before the tiles are drawn
+```
+*Source: AmiMSX 6.1, AmiMSX_Main_v3.1.asm (freeware by Juan Antonio Gómez Gálvez; 4.x changes; used with permission)*
+
+**Why.** Three things make up one scrolled picture: the fine shift (BPLCON1 via the copper), the sprites covering the edges, and the tile column in the bitplanes. With single-buffered bitplanes the tiles show the moment they are drawn, so the other two must switch before the first tile row of that frame is drawn, not after. Committing in the bottom border, after the tick and before the render, puts all three in the same Amiga frame.
+
+**Evidence.** A per-Amiga-frame log of when each part changed (debug switch EDGELOG), on a 68040 JIT rig at PAL that keeps up like a PiStorm (background a tile off % / edges out of step %): 6.0 14.9 / 99.5, Test3 22.7 / 0.6, fix 0.3 / 0.6. On the 68030/50 rig: 9.0 / 47.1, 0.5 / 2.1, 0.7 / 1.1. The tester confirmed the fix on the A1200 PiStorm.
+
+**Look up.** AmiMSX commits eca889e (first fix) and bf2e4a6; notes `lilly-border/notes.md`. See also chapter 06, "A rig that runs late hides what an on-time machine shows".
+
 ## Bitplane fetch alignment: DDFSTRT, FMODE and the BPLCON1 delay
 
 ### The 32-bit fetch applies the scroll delay modulo 32, from the middle of a unit
@@ -750,3 +774,87 @@ COLOR00 also fills the border, the trap of [the Arnold lesson above](#black-pens
 **Evidence.** Criterion's band now spans exactly the title's columns on AGA and RTG, and PapaZero R's title sits 4 dots right of a SCREEN 5 picture, both as in openMSX. A real A1200 showed the band aligned. The 15-title smoke tests (normal and turbo R builds) did not change, because none of those titles uses YJK: a regression suite says nothing about a mode it never shows.
 
 **Look up.** Commit 7a73f70; `YJKADJ` in `AmiMSX_Main_v3.1.asm`; `RtgPut` in `AmiMSX_Rtg_v4.asm`.
+
+## Drawing a whole frame at once: when, and from which table (AmiMasterGear)
+
+AmiMasterGear's AGA program draws a frame in one go: background, sprites and copper list from VRAM and the VDP registers as they are at one moment. The real console draws each line from the VDP as it is at that line. The two agree only if the game leaves the picture's data alone while the picture is on screen. Gunstar Heroes on the Game Gear does neither, and it showed two separate faults. The RTG program renders line by line and was already right, which made it the reference on the Amiga side.
+
+### Draw at the end of the visible lines, not at the frame interrupt's line
+
+**Problem.** Gunstar Heroes (Game Gear), AGA program, A1200 PiStorm and WinUAE: the intro's walking figure had extra legs made of blocks, a green X block appeared, and the heroes were garbled. RTG was correct.
+
+**Before** (AmiMasterGear 2.1): the frame step (`Emula1Frame`: background, sprites, copper list, the copy to the screen) ran on line 193, the line where the Z80's frame interrupt flag is set.
+
+**After** (commit 2b412ce, switch `AMG_AGALINE`; `AL22=1` builds without it): the frame step moves to the first line after the visible ones. On the Game Gear that is line 168 (184 in 224-line mode), because only lines 24-167 reach the LCD. On the Master System it is line 192 (224). The Z80 side stays where it was: the frame flag is still set on line 193.
+
+	AmgAgaPatch:
+		...
+		MOVE.W	#192,D0			; Master System: the picture ends at 192 (224)
+		TST.B	AmgM224On
+		BEQ.S	.h
+		MOVE.W	#224,D0
+	.h:	MOVE.L	#AmgAgaVbl,4(A0,D0.W*4)	; line 193 (225): frame flag only, no draw
+		TST.B	Regs+Consola
+		BEQ.S	.ms
+		MOVE.W	AmgGgLine,D0		; Game Gear: the LCD's last line + 1, 168 (184)
+		ADD.W	#144,D0
+	.ms:	MOVE.W	D0,AmgAgaLn
+		MOVE.L	(A0,D0.W*4),AmgAgaNext
+		MOVE.L	#AmgAgaGo,(A0,D0.W*4)	; the draw, then the line's own entry
+
+*Source: AmiMasterGear 2.2 test build, src/AmgAgaLine.asm (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission).*
+
+**Why.** Gunstar blanks the display at line 168, where the Game Gear's window ends, and uploads the next frame's sprite patterns and sprite table in lines 168-192. A draw on line 193 mixes that next-frame data into this frame. The Game Gear's LCD shows only a window of the Master System's picture, so the "end of the picture" is earlier than the interrupt suggests. Three other games in the baseline write VRAM in those lines as well (Shining Force, Defenders of Oasis, GG Shinobi).
+
+**Evidence.** The fault was confirmed before any code changed. A VRAM snapshot from Mesen taken at line 24 renders like Mesen, and one taken at line 193 renders exactly the AGA glitch. After the change the 115-game AGA baseline against Mesen did not change (NTSC 102 match / 9 close / 4 away; PAL 102 / 8 / 5). On a 68030/50 in WinUAE, Sonic and Micro Machines stayed inside the previous build's speed ranges. On the A1200 the tester saw the intro, HUD and player drawn right up to the first boss.
+
+**Look up.** Switch `AMG_AGALINE`, commit 2b412ce; `docs/plan-2.2.md`.
+
+### A sprite table switched in the middle of the picture: one sprite pass per segment
+
+**Problem.** Gunstar Heroes in play, AGA program: the player vanished for the whole boss fight, the HUD digits were garbled and the weapon-menu icons became red squares. RTG was correct.
+
+**Before** (AmiMasterGear 2.1): one sprite pass a frame, from the sprite table at the address in register 5 at the time of the draw.
+
+**After** (commit 2b412ce, switch `AMG_AGALINE`): a register 5 write with a new value inside the picture starts a segment from the next line. The sprite pass runs once per segment, from that segment's table, and draws only into that segment's lines. With one segment, the old pass runs unchanged.
+
+	AmgAgaR5:
+		MOVE.B	VDPRegs+5,D1
+		CMP.B	AmgAgaCur5,D1
+		BNE.S	.chg			; same value: nothing to log
+		...
+	.chg:	MOVE.B	D1,AmgAgaCur5
+		...
+		MOVE.W	CurLine(A3),D1
+		CMP.W	AmgAgaLn,D1
+		BCC.S	.next			; after the draw: the next frame's first value
+		ADDQ.W	#1,D1			; a new segment from the next line
+		...
+
+*Source: AmiMasterGear 2.2 test build, src/AmgAgaLine.asm (freeware by Juan Antonio Gómez Gálvez and z00p; used with permission).*
+
+**Why.** Gunstar keeps two sprite tables. The status bar and menu icons use the table at $1F00 at the top of the screen; the player and enemies use the one at $3F00 from about line 100 down, and the split moves with the scene. A frame drawn from one table loses half the sprites. Before adding a log, check which registers games actually change in the picture. In the baseline, register 5 changed mid-picture only in Gunstar (plus one frame of another game with the display off). Register 6 (pattern base) changed in one frame of two games, and register 1's size bits only with the display off. So only register 5 got the log. It costs one compare per register 5 write.
+
+**Evidence.** Per-line rendering of the same frames matches Mesen; single-table rendering matches the old glitch. After the change, the player, HUD and weapon icons are right on the A1200, Gunstar play runs at 118-122% on a 68030/50, and the 115-game baseline did not change. Not modelled: the 8-sprites-a-line limit. Gunstar puts up to 14 on a line, so where the console drops some, AmiMasterGear still draws them all.
+
+**Look up.** `AmgAgaR5`, `AmgAgaSegs` in `src/AmgAgaLine.asm`; commit 2b412ce.
+
+### Two renderers check each other
+
+When one program has an RTG renderer that works line by line and an AGA renderer that works a frame at once, each is a reference for the other, with no PC emulator needed. In Back to the Future III (Master System), the RTG program splits the horse's back legs where the white track meets the sand. The AGA program draws them whole, which points to RTG's handling of a mid-picture scroll change. The title screen goes the other way: garbled beside BACK on AGA, right on RTG. Both are still open. The lesson so far: when a fault shows on only one display, photograph the same moment on the other before opening a reference emulator. It tells you which renderer to read, and it costs the tester one restart.
+
+## A transfer read at the frame's end must use the registers its lines were shown with (AmiGameBoy)
+
+### Super Game Boy palettes read through the wrong tile area
+
+**Problem.** Arcade Classic No. 1 (Super Game Boy), AmiGameBoy 2.4 and 2.5: a black screen from the title on, with the game still running.
+
+**Before.** A Super Game Boy VRAM transfer (PAL_TRN and its siblings) was read once, at line 144, using LCDC, the scroll registers and BGP as they were at that moment.
+
+**After** (switch `HY_FIX251`, commit d1ace74): while a transfer waits, the line handler keeps LCDC, SCX, SCY and BGP as each of the transfer's 13 tile rows starts being shown. The read at the end of the frame takes each row with its own registers. Rows not shown since the command still use the values at line 144.
+
+**Why.** The real Super Game Boy takes the transfer from the picture as it is sent out line by line. Arcade Classic sends its transfers twice. The second time, an LYC interrupt at line 72 switches LCDC bit 4 off, so by line 144 the tile data base is $8800 instead of $8000. Read from $8800, the palette block was almost all zero, and the palettes the game then chose were black. It's the same mistake as Gunstar Heroes above: a frame-end reader that takes mid-frame state from the frame's end.
+
+**Evidence.** After the fix, the second PAL_TRN reads the same 4 KB as the first, and the title appears with its border. Paired runs with and without the fix, with snapshots every 100 frames to 2,400, were identical on 8 other SGB carts (the SGB test cart, Pokemon Red and Yellow, Link's Awakening DX and others).
+
+**Look up.** Switch `HY_FIX251`; `sgb_hline`, `sgb_vrreg` in `src/hybrid/sgb.s`; notes `docs/sgb-log.md`.

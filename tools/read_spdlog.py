@@ -18,13 +18,14 @@ def read(path, nrec):
     d = open(path, "rb").read()
     assert d[:4] == b"APRF", path
     count, ptr, ticks = struct.unpack(">III", d[4:16])
+    vmax = struct.unpack(">H", d[16:18])[0]   # highest VPOSR line seen (PerfVMax)
     ring = d[24:24 + nrec * 64]
     recs = [struct.unpack(">16I", ring[i:i + 64]) for i in range(0, nrec * 64, 64)]
     n = min(count, nrec)
     if count > nrec:
         k = count % nrec
         recs = recs[k:] + recs[:k]
-    return count, recs[:n]
+    return count, recs[:n], vmax
 
 
 def main():
@@ -34,14 +35,22 @@ def main():
     ap.add_argument("--timeline", action="store_true")
     a = ap.parse_args()
     for f in a.files:
-        count, recs = read(f, a.recs)
+        count, recs, vmax = read(f, a.recs)
+        # PerfStamp counts every VBlank as 313 PAL lines. A 60 Hz MSX game (R#9 NT,
+        # Display Auto) switches the chipset to NTSC: 262-line frames (highest line
+        # ~262), so speed (MSX frames per chipset frame) is right as it is, but load is per
+        # 313 lines: scale it to the 262-line frame.
+        ntsc = 0 < vmax <= 263
+        scale = 313 / 262 if ntsc else 1.0
+        if ntsc:
+            print(f"{f}: chipset NTSC (highest line {vmax}): 100% = 60 fps")
         sp, ld = [], []
         for r in recs:
             el, fr, core, wait, other, rend = r[:6]
             if not el or not fr:
                 continue
-            sp.append(min(100.0, 100.0 * fr * CC_FRAME / el))
-            ld.append(100.0 * (core + other + rend) / fr / CC_FRAME)
+            sp.append(min(100.0, 100.0 * fr * CC_FRAME / el))  # frames per chipset frame either way
+            ld.append(100.0 * (core + other + rend) / fr / CC_FRAME * scale)
         print(f"{f}: {count} records{' (ring wrapped: oldest lost)' if count > a.recs else ''}, "
               f"{len(sp)} usable")
         if not sp:

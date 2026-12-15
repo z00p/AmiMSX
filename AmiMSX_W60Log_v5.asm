@@ -84,6 +84,18 @@ W60Post:
 	OR.B	#4,W60Flg
 .na:
 	ENDC
+	IFD	EDGELOG
+	MOVE.L	EdA,W60BIn
+	MOVE.L	EdS,W60BOut
+	MOVE.L	EdL,W60Rdy
+	MOVE.L	EdT0,D0			; (jitter) the tile pass's start, packed
+	BSR	EdPack
+	MOVE.W	D0,W60Dd
+	CLR.L	EdA
+	CLR.L	EdS
+	CLR.L	EdL
+	CLR.L	EdT0
+	ENDC
 	MOVE.L	W60N,D0
 	CMP.L	#W60MAX,D0
 	BCC.S	.x
@@ -99,12 +111,22 @@ W60Post:
 	MOVE.B	W60F60,(A0)+
 	MOVE.B	W60Flg,(A0)+
 	MOVE.W	W60Dd,(A0)+
+	IFD	EDGELOG
+	MOVE.L	EdT1,D0			; (jitter) 24: the render's end, packed;
+	BSR	EdPack			; 26: the frame's line 0 R#18, its flags
+	MOVE.W	D0,(A0)+
+	MOVE.B	EdF,(A0)+
+	MOVE.B	EdV,(A0)+
+	CLR.L	EdT1
+	CLR.B	EdF
+	ELSE
 	IFD	W60HOOK
 	MOVE.W	SaLive+2,(A0)+		; (-DW60HOOK) the AHI hooks so far (low word)
 	ELSE
 	MOVE.W	FMXN,(A0)+
 	ENDC
 	MOVE.W	W60TkN+2,(A0)+
+	ENDC
 	MOVE.L	W60Rdy,(A0)+
 .x:	MOVEM.L	W60Sv,D0-D1/A0
 	IFD	R9LOG
@@ -164,6 +186,58 @@ W60BdOut:
 	BSR	W60Now
 	MOVE.L	D0,W60BOut
 	RTS
+	ENDC
+
+	IFD	EDGELOG
+; (debug, -DEDGELOG with -DW60LOG) Lilly's Saga edges: when the playfield's R#18 goes into the
+; master copper (Act_Adjust, EdA), when the sprite overlay buffer is switched (CREASPRITES in
+; SPR1DBL, EdS), when the line list is built (ActCopperLine, EdL), and the first line and count of
+; the R#18 line events (AcCoRutAdjust, EdJ). Stored in the record's AHI fields (4, 8, 28, 22).
+EdgeA:	MOVEM.L	D0-D1,-(SP)
+	BSR	W60Now
+	MOVE.L	D0,EdA
+	MOVEM.L	(SP)+,D0-D1
+	RTS
+EdgeS:	MOVEM.L	D0-D1,-(SP)
+	BSR	W60Now
+	MOVE.L	D0,EdS
+	MOVEM.L	(SP)+,D0-D1
+	RTS
+EdgeL:	MOVEM.L	D0-D1,-(SP)
+	BSR	W60Now
+	MOVE.L	D0,EdL
+	CLR.W	EdJ
+	MOVEM.L	(SP)+,D0-D1
+	RTS
+EdgeJ:	TST.B	EdJ+1
+	BNE.S	.n
+	MOVE.B	D7,EdJ
+.n:	ADDQ.B	#1,EdJ+1
+	RTS
+; (jitter) The tile pass starts (PRINT4, after the sprites): its time and the frame's line 0
+; R#18 (TabRasDATA+3); it ends (E1FTail, the renderer's return). Keep every register.
+EdgeT0:	MOVEM.L	D0-D1,-(SP)
+	BSR	W60Now
+	MOVE.L	D0,EdT0
+	MOVE.B	TabRasDATA+3,EdV
+	MOVEM.L	(SP)+,D0-D1
+	RTS
+EdgeT1:	MOVEM.L	D0-D1,-(SP)
+	BSR	W60Now
+	MOVE.L	D0,EdT1
+	MOVEM.L	(SP)+,D0-D1
+	RTS
+; D0.l FMXVbl:line -> D0.w (frame & $7F) << 9 | line, 0 for none.
+EdPack:	TST.L	D0
+	BEQ.S	.z
+	MOVE.L	D0,D1
+	SWAP	D1
+	AND.W	#$7F,D1
+	LSL.W	#8,D1
+	ADD.W	D1,D1
+	AND.W	#$1FF,D0
+	OR.W	D1,D0
+.z:	RTS
 	ENDC
 
 ; The menu, OS alive, every return from play: the play's block appended to w60log.bin, then
@@ -393,6 +467,16 @@ W60Bc:		DS.B	1		; R#9 (or DATOSINIT) wrote BEAMCON0 since the last record,
 W60BcV:		DS.B	1		; the last value's low byte ($20 PAL, 0 NTSC)
 		DS.B	1
 W60Rec:		DS.B	32*W60MAX
+	IFD	EDGELOG
+EdA:		DS.L	1
+EdS:		DS.L	1
+EdL:		DS.L	1
+EdJ:		DS.W	1
+EdT0:		DS.L	1
+EdT1:		DS.L	1
+EdV:		DS.B	1
+EdF:		DS.B	1		; (jitter) path flags, set by the build under test
+	ENDC
 	IFD	R9LOG
 	CNOP	0,4
 R9Ret:		DS.L	1
