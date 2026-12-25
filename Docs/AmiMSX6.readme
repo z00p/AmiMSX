@@ -1,8 +1,8 @@
-Short:        MSX/MSX2/MSX2+/turbo R emulator, 6.1
+Short:        MSX/MSX2/MSX2+/turbo R emulator, 6.2
 Author:       Juan Antonio Gomez Galvez (GUS Entertainment / RED Soft)
 Uploader:     z00p (JCEC_1@yahoo.co.uk)
 Type:         misc/emu
-Version:      6.1
+Version:      6.2
 Replaces:     misc/emu/AmiMSX6.lha
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     68030 or better, AGA
@@ -144,6 +144,11 @@ Return codes, for scripts and launchers:
   20  AmiMSX can't run on this Amiga (no 68020, no screen or window,
       or a missing library).
 
+Updating from 6.1: copy the new files over the old ones, except the
+settings files AGA 030, AGA, RTG, Turbo R AGA and Turbo R RTG if you
+want to keep the settings saved in them. Game saves (.sram and .flash
+files and FMPAC.PAC) carry on as they are.
+
 Updating from 6.0: the RTG AHI and Turbo R RTG AHI presets are gone.
 AHI is now a choice in every preset, under Sound > Sound Output, and
 Save Settings keeps it. The old presets' settings files still work if
@@ -218,6 +223,30 @@ What's new
 
 See Docs/CHANGES_4.x.txt for the full list.
 
+New in 6.2
+----------
+This version fixes game saves and disk images.
+- Cartridges with battery memory (Xanadu, Hydlide 2, Deep Dungeon and
+  others): AmiMSX missed some of the ways a game can write to that
+  memory, so a save could be lost or incomplete. Every way of writing
+  now works.
+- Continue: the first Continue after Power ON put a MegaROM
+  cartridge's memory banks back to the ones it starts with, which
+  could upset the game or stop it saving. The banks now stay as the
+  game left them.
+- Slot 1: if you pressed Cancel in the file requester, or the file
+  wouldn't load, the game still in the slot stopped saving. It now
+  carries on as before.
+- If a cartridge, FM-PAC or drive B save can't be written (the disk is
+  full or write-protected, for example), AmiMSX tells you when you go
+  back to the menu, and tries again the next time. Saving a disk or
+  tape image also reports a write error.
+- Save Game Settings always saves for the game in Slot 1. Before, if
+  you had loaded a disk or a Slot 2 cartridge since, the settings went
+  with that file instead.
+- Disk images: a program that wrote past the end of the disk could
+  overwrite AmiMSX's memory. It now gets a disk error, as it should.
+
 New in 6.1
 ----------
 - A new Sound menu, between Emulation and Input, holds Sound Mix, FM
@@ -227,10 +256,10 @@ New in 6.1
   the real chip does, with its own envelopes, rhythm sounds and output
   filter, so FM music sounds as it does on an MSX. It needs a 68040 or
   68060. Fast, the wavetable FM of 4.0 to 6.0, stays the default.
-- AHI now works on the AGA screen as well as on RTG. This is untested.
-  With the PiStorm's HDMI sound you only hear it if the AGA picture
-  also goes out through the HDMI, and AmiMSX tells you so when you
-  pick it.
+- AHI now works on the AGA screen as well as on RTG (tested on an
+  A1200 with AHI's Paula mode, not with the PiStorm's HDMI sound). With
+  the HDMI sound you only hear it if the AGA picture also goes out
+  through the HDMI, and AmiMSX tells you so when you pick it.
 - AHI is a choice in every preset, and Paula is still the default. The
   RTG AHI and Turbo R RTG AHI presets are gone. Their settings files
   still work if you kept them.
@@ -687,6 +716,10 @@ Known limits
 - Slot 2 can't be used while an MSX Disk ROM is chosen: AmiMSX offers
   to switch it off.
 - Drive B takes plain 360K and 720K images, not .MVD files.
+- Cartridges with 2 KB of battery memory (Hydlide 2 is one) show that
+  memory at several addresses. A few kinds of write to one of them
+  don't show at the others until you next go to the menu. No game is
+  known to be affected.
 - R-Type's FM music needs the MSX-Music ROM, which isn't included. Put
   your own next to AmiMSX as MSXMUSIC.ROM (16 KB). Without it, R-Type
   plays its music on the PSG. The ROM tested, dumped from a running

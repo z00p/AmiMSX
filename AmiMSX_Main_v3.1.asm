@@ -812,9 +812,9 @@ CodeLo:
 VAMOS:
 	JMP	ANEM
 	IFD	TURBOR			; (5.1) the turbo R build ships as "AmiMSX Turbo R"
-	DC.B	"$VER:AmiMSX Turbo R Emulator v6.1 ("
+	DC.B	"$VER:AmiMSX Turbo R Emulator v6.2 ("
 	ELSE
-	DC.B	"$VER:AmiMSX Emulator v6.1 ("
+	DC.B	"$VER:AmiMSX Emulator v6.2 ("
 	ENDC
 	INCLUDE	"buildid.i"		; (4.0) build date and commit (build.sh)
 	DC.B	")",0,0
@@ -1108,6 +1108,33 @@ VDTST:	MACRO			; Z = no image in the drive
 	BRA.S	\@E
 \@B:	TST.L	DIRVD1
 \@E:
+	ENDM
+; (6.2) DSKIO's sectors against the image's end: \1 = the image (An), D2 = the
+; first sector (.L), D3 = sectors - 1 (.W). D3 = the ones inside it - 1,
+; DskShort = the ones past it; N if there are none inside. The bytes of an
+; image: DskBSize for drive B's, BUCFILE - 1024 for drive A's (Left Amiga swaps
+; DIRVD0/1, so by address). D0, D1. No stack: A7 is the core's here.
+DSKLIM:	MACRO
+	MOVE.L	DskBSize,D0
+	CMPA.L	DIRFILEB,\1
+	BEQ.S	\@B
+	MOVE.L	BUCFILE,D0
+	SUB.L	#1024,D0
+\@B:	LSR.L	#8,D0
+	LSR.L	#1,D0			; sectors in the image
+	SUB.L	D2,D0
+	BPL.S	\@P
+	MOVEQ	#0,D0
+\@P:	MOVE.W	D3,D1			; asked for - 1 - inside
+	SUB.W	D0,D1
+	ADDQ.W	#1,D1
+	BGT.S	\@S
+	MOVEQ	#0,D1
+	MOVE.W	D3,D0			; (all of them)
+	ADDQ.W	#1,D0
+\@S:	MOVE.W	D1,DskShort
+	MOVE.W	D0,D3
+	SUBQ.W	#1,D3
 	ENDM
 ; (5.6) FDCHOOK (end of OUTA8): FdcA8 (AmiMSX_Fdc_v5.asm) swaps the WD2793
 ; read hooks in INSTR while the controller is on and slot 2 shows in page 1,
@@ -3472,11 +3499,22 @@ NOES2Plus:
 	MOVE.L	CheckIdS1Old,D0			; �El mismo Cartucho?
 	CMP.L	CheckIdS1,D0
 	BEQ	NoSlot1Cart
-	MOVE.L	CheckIdS1,CheckIdS1Old
 
 Slt1EsPowerOn:
+	MOVE.L	CheckIdS1,CheckIdS1Old		; (6.2) At power on too: the first
+						; Continue put every bank back to
+						; its power-on one.
 	SF	Slot1Cart
 	CLR.L	SramR				; (4.4) The SRAM banks: ROM again.
+	MOVE.L	#SCCKO-$8000,SLOT1+20		; (6.2) (SramWP2, SramWP3)
+	MOVE.L	#SCCKO-$8000,SubSLOT1+20
+	BTST	#5,DA8(A3)			; and the page itself, if it shows Slot 1
+	BNE.S	Slt1WPNo			; (another cartridge, then Continue).
+	BTST	#4,DA8(A3)
+	BEQ.S	Slt1WPNo
+	MOVE.L	#SCCKO-$8000,PagWrite+16(A3)
+	MOVE.L	#SCCKO-$8000,PagWrite+20(A3)
+Slt1WPNo:
 
 ;-;	MOVE.L	#NOMEM-$0000,SLOT1		; Para P�gina 0
 ;-;	MOVE.L	#NOMEM-$0000,SubSLOT1		; Para P�gina 0
@@ -3645,9 +3683,9 @@ NoMMusS1:
 	MOVE.L	CheckIdS2Old,D0			; �El mismo Cartucho?
 	CMP.L	CheckIdS2,D0
 	BEQ	NoSlot2Cart
-	MOVE.L	CheckIdS2,CheckIdS2Old
 
 Slt2EsPowerOn:
+	MOVE.L	CheckIdS2,CheckIdS2Old		; (6.2) (as Slot 1)
 	SF	Slot2Cart
 
 	MOVE.L	#NOMEM-$4000,SLOT2+8
@@ -3815,10 +3853,16 @@ MaskOkS1:
 	CMP.L	#Mapper3,A0
 	BNE.S	MapS1Go
 	LEA	Mapper3S,A0
+	BTST	#1,SramKind		; (6.2) 8 KB: no mirrors to keep.
+	BEQ.S	MapS1Go
+	LEA	Mapper3T,A0
 	BRA.S	MapS1Go
 MapS1S6:CMP.L	#Mapper4,A0
 	BNE.S	MapS1Go
 	LEA	Mapper4S,A0
+	BTST	#1,SramKind
+	BEQ.S	MapS1Go
+	LEA	Mapper4T,A0
 MapS1Go:
 	LEA	$660(A3),A1		; Mapper en Slot 1
 	REPT	8
@@ -11870,116 +11914,7 @@ Asc16:
 
 	BRA.W	Pag3S1
 
-; (4.4) Cartridge SRAM: the ASCII8/ASCII16 SRAM types (openMSX ASCII8SRAM2/8,
-; ASCII16SRAM2/8: RomAscii8_8, RomAscii16_2). Mapper3S/Mapper4S replace the
-; Slot 1 tables when SramKind is set (SramLoad, from the ROM database).
-; SramRaw holds the SRAM (2 or 8 KB, saved to <cartridge>.sram); SramView is
-; a 16 KB page laid out as the ROM's ($80 after each 8 KB) with SramRaw
-; mirrored in it, for the read pointers. ASCII16: bank value 10h selects it
-; (page 1 read only, page 2 read and write). ASCII8: the bit above the 8 KB
-; bank number (SramBit) selects it, writable at 8000h-BFFFh only. SramR:
-; SRAM in 4000h, 6000h, 8000h, A000h; the write handlers (8000h-BFFFh) take
-; the byte from where the write landed (the slot's spare write page) and
-; store it in SramRaw and every mirror in SramView.
-	CNOP	0,8
-Mapper3S:				; ASCII 1 + SRAM
-	DC.L	OtraInstr,OtraInstr,OtraInstr,Asc16S
-	DC.L	SramW8,SramWA,OtraInstr,OtraInstr
-Mapper4S:				; ASCII 2 + SRAM
-	DC.L	OtraInstr,OtraInstr,OtraInstr,Asc26S
-	DC.L	SramW8,SramWA,OtraInstr,OtraInstr
-
-Asc26S:
-	MOVE.L	A4,D1
-	SUB.L	PagWrite+12(A3),D1
-	AND.W	#$1000,D1
-	BNE.S	Asc26S2
-	CMP.B	#$10,(A4)		; Page 1: SRAM, read only.
-	SEQ	SramR+0
-	SEQ	SramR+1
-	BNE	Asc26
-	SUB.W	(A7),A5
-	MOVE.L	#SramView+$80-$4000,D1
-	BRA	Asc26J
-Asc26S2:CMP.B	#$10,(A4)		; Page 2: SRAM, read and write.
-	SEQ	SramR+2
-	SEQ	SramR+3
-	BNE	KON18
-	SUB.W	(A7),A5
-	MOVE.L	#SramView+$80-$8000,D1
-	BRA	KON18J
-
-Asc16S:
-	MOVE.L	A4,D1
-	SUB.L	PagWrite+12(A3),D1
-	LSR.W	#8,D1
-	LSR.W	#3,D1
-	AND.W	#3,D1			; 0-3: 4000h, 6000h, 8000h, A000h.
-	MOVE.L	D3,SramSv		; (no stack: A7 is the Restas table)
-	MOVE.B	SramBit,D3
-	BTST	D3,(A4)
-	MOVEM.L	SramSv,D3		; (MOVEM keeps the flags)
-	SNE	(SramR.L,D1.W)
-	BEQ	Asc16
-	SUB.W	(A7),A5
-	TST.W	D1
-	BEQ.S	Asc16S0
-	SUBQ.W	#1,D1
-	BEQ.S	Asc16S1
-	SUBQ.W	#1,D1
-	BEQ.S	Asc16S2
-	MOVE.L	#SramView+$80-$A000,D1
-	BRA	Pag3J
-Asc16S0:MOVE.L	#SramView+$80-$4000,D1
-	BRA	Pag0J
-Asc16S1:MOVE.L	#SramView+$80-$6000,D1
-	BRA	Pag1J
-Asc16S2:MOVE.L	#SramView+$80-$8000,D1
-	BRA	Pag2J
-
-SramW8:	TST.B	SramR+2
-	BNE.S	SramW8a
-	Otra2
-SramW8a:MOVE.L	A4,D1
-	SUB.L	PagWrite+16(A3),D1
-	BRA.S	SramW
-SramWA:	TST.B	SramR+3
-	BNE.S	SramWAa
-	Otra2
-SramWAa:MOVE.L	A4,D1
-	SUB.L	PagWrite+20(A3),D1
-SramW:	MOVEM.L	D3-D5/A0,SramSv		; D1 = the Z80 address, (A4) = the byte.
-	MOVE.B	(A4),D3
-	MOVE.W	SramMask,D4
-	AND.W	D1,D4			; Its SRAM offset.
-	LEA	SramRaw,A0
-	CMP.B	(A0,D4.W),D3
-	BEQ.S	SramWX
-	MOVE.B	D3,(A0,D4.W)
-	ST	SramDirty
-	LEA	SramView+$80,A0
-	MOVE.W	D4,D5			; Every mirror in the page (16 KB for
-SramWm:	MOVE.W	D5,D1			; ASCII16, 8 KB for ASCII8).
-	CMP.W	#$2000,D1
-	BCS.S	SramW1
-	ADD.W	#$80,D1
-SramW1:	MOVE.B	D3,(A0,D1.W)
-	ADD.W	SramSize,D5
-	CMP.W	SramSpan,D5
-	BCS.S	SramWm
-SramWX:	MOVEM.L	SramSv,D3-D5/A0
-	MOVEQ	#0,D1
-	Otra2
-
-SramSv:		DS.L	4
-SramR:		DC.B	0,0,0,0		; SRAM in 4000h, 6000h, 8000h, A000h
-SramKind:	DC.B	0		; 0: none; bits 0-1 size (1: 2 KB, 2: 8 KB), bit 2 ASCII16
-SramBit:	DC.B	0		; ASCII8: the bank bit that selects it
-SramDirty:	DC.B	0		; changed since the last save
-	EVEN
-SramMask:	DC.W	0		; size - 1
-SramSize:	DC.W	0
-SramSpan:	DC.W	0		; the mirrored page: $4000 (ASCII16), $2000
+; (6.2) Cartridge SRAM (4.4): AmiMSX_Sram_v6.asm.
 	CNOP	0,8
 
 ; -------------------------------------<=
@@ -27372,6 +27307,8 @@ rSIDLed:				; freeze (Gradius III Legends: shots shifted).
 	BMI	rERDISCO
 
 	VDPTR	A0
+	DSKLIM	A0			; (6.2)
+	BMI	rERSECT
 	MULU	#$200,D2
 	ADD.L	D2,A0
 
@@ -27383,7 +27320,9 @@ rBUCOPYDS2:
 	ADDQ.W	#1,D4
 	DBF	D0,rBUCOPYDS2
 	DBF	D3,rBUCOPYDS
-	
+
+	TST.W	DskShort		; (6.2) some were past the end
+	BNE	rERSECT
 	MOVE.L	PUNTER+0,PagRead+(2*4)(A3)
 	MOVE.L	PUNTER+4,PagRead+(3*4)(A3)
 	MOVE.L	TIPOST+0,PagWrite+(2*4)(A3)
@@ -27406,6 +27345,25 @@ rERDISCO:
 	FILTOFF			; Filtro OFF
 	BSET	#0,D3
 	MOVE.B	#6,D7
+	SIINT
+	Otra2
+; *-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*
+; (6.2) Sectors past the end of the image: "record not found" (8), as the disk
+; BIOS says when the drive doesn't find them, B = the sectors not done.
+	CNOP	0,8
+rERSECT:
+	MOVE.L	PUNTER+0,PagRead+(2*4)(A3)
+	MOVE.L	PUNTER+4,PagRead+(3*4)(A3)
+	MOVE.L	TIPOST+0,PagWrite+(2*4)(A3)
+	MOVE.L	TIPOST+4,PagWrite+(3*4)(A3)
+
+	MOVEM.L	BUFER(A3),D0-D4/A0-A2
+	FILTOFF			; Filtro OFF
+	ROR.W	#8,D5
+	MOVE.B	DskShort+1,D5
+	ROR.W	#8,D5
+	BSET	#0,D3
+	MOVE.B	#8,D7
 	SIINT
 	Otra2
 ; *-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*
@@ -27444,6 +27402,8 @@ rGRABARCON:
 	BMI	rERDISCO
 
 	VDPTR	A0
+	DSKLIM	A0			; (6.2)
+	BMI	rERSECT
 	MULU	#$200,D2
 	ADD.L	D2,A0
 rgBUCOPYDS:
@@ -27468,6 +27428,8 @@ rgBUCOPYDS2:
 rgDirtyA:
 	ST	MVDMODIFI			; MVD se ha modificado!
 rgDirtyX:
+	TST.W	DskShort		; (6.2) some were past the end
+	BNE	rERSECT
 
 	MOVEM.L	BUFER(A3),D0-D4/A0-A2
 	FILTOFF			; Filtro OFF
@@ -29509,6 +29471,7 @@ Mode5ModX:
 	INCLUDE	"AmiMSX_Yjk_v5.asm"	; (5.2) YJK (SCREEN 10-12) on SCREEN 8.
 	INCLUDE	"AmiMSX_Asx_v5.asm"	; (5.2) ASCII16-X cartridges.
 	INCLUDE	"AmiMSX_Neo_v5.asm"	; (5.4) NEO-16 cartridges.
+	INCLUDE	"AmiMSX_Sram_v6.asm"	; (6.2) cartridge SRAM
 	IFND	NO_PACSRAM
 	INCLUDE	"AmiMSX_Pac_v5.asm"	; (5.3) The FM-PAC's SRAM.
 	ENDC
@@ -31027,6 +30990,8 @@ DskSwHeld:	DC.B	0		; (4.0) Left Amiga held (swap once)
 DskSwLed:	DC.B	0		; (4.0) frames of LED after a swap
 	EVEN
 DskSwT:		DC.L	0
+DskShort:	DC.W	0		; (6.2) DSKLIM
+		DC.W	0
 DskDirtyB:	DC.B	0		; (4.0) drive B's own image written
 	EVEN
 DMACON:		DC.W	0

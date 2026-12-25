@@ -53,7 +53,6 @@ FDCMS	EQU	3580*ZCYC		; 1 ms
 FDCIDX	EQU	125			; index pulse, bytes (4 ms)
 FDCSEC0	EQU	162			; sector 1's ID (C byte), bytes
 FDCSECL	EQU	658			; bytes a sector takes on the track
-FDCMAXS	EQU	1440			; 720 KB of 512-byte sectors
 
 ; Status bits
 FDS_BUSY	EQU	$01
@@ -551,6 +550,13 @@ FdcImgT:
 FdcImgN:
 	MOVEQ	#0,D0
 	RTS
+; (6.2) FdcSiz: D1 = the bytes in the image at A0 (see DSKLIM).
+FdcSiz:	MOVE.L	DskBSize,D1
+	CMPA.L	DIRFILEB,A0
+	BEQ.S	FdcSizX
+	MOVE.L	BUCFILE,D1
+	SUB.L	#1024,D1
+FdcSizX:RTS
 
 ; FdcGeo: A0 = image -> D2 sectors per track, D3 sides, D4 tracks (from the
 ; boot sector; 9, 2, 80 when it doesn't look valid). Keeps D5/D6 (FdcSearch
@@ -763,9 +769,11 @@ FdcSeS:	MOVEQ	#0,D0
 	ADD.W	D1,D0
 	MULU.W	D2,D0
 	ADD.W	D4,D0
-	CMP.W	#FDCMAXS,D0
-	BCC	FdcSeNo
 	MULU.L	#512,D0
+	MOVE.L	A2,A0			; (6.2) this image's size (it was 720 KB
+	BSR	FdcSiz			; for a 360 KB one too)
+	CMP.L	D1,D0
+	BCC	FdcSeNo
 	ADD.L	A2,D0
 	MOVE.L	D0,FdcPtr
 	MOVE.W	D4,D1			; found when the ID has passed
@@ -996,12 +1004,13 @@ FdcWtD1:
 	ADD.W	FdcSdN,D0
 	MULU.W	FdcWtSpt,D0
 	ADD.W	D2,D0
-	CMP.W	#FDCMAXS,D0
-	BCC	FdcWtX
 	MULU.L	#512,D0
 	MOVE.L	D0,D2
 	BSR	FdcImg
 	BEQ	FdcWtX
+	BSR	FdcSiz			; (6.2)
+	CMP.L	D1,D2
+	BCC	FdcWtX
 	ADD.L	D2,A0
 	LEA	FdcBuf,A1
 	MOVE.W	#512/4-1,D1

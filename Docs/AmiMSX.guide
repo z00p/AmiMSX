@@ -1,11 +1,11 @@
 @database AmiMSX Emulator.
-@version $VER: AmiMSX.guide 6.1 (15.12.2026)
+@version $VER: AmiMSX.guide 6.2 (26.12.2026)
 @font topaz.font 8
 
 @node MAIN "AmiMSX Emulator."
                         <=------------------------=>
-                           AmiMSX Emulator v6.1
-                          ( 15.12.2026 - Freeware )
+                           AmiMSX Emulator v6.2
+                          ( 26.12.2026 - Freeware )
                         <=------------------------=>
                             for AMIGA computers.
 
@@ -775,11 +775,11 @@ sound played on:
 Settings keeps it.  The AHIMODE= ToolType or word is used instead
 (see ToolType AHIMODE=).
 
-    AHI on the AGA screen (6.1) is untested.  With the PiStorm's HDMI
-sound (Emu68 HDMI modes) it's only heard if the AGA picture also goes
-out through that HDMI;  other AHI drivers (WinUAE, sound cards) play as
-normal.  If you pick AHI on the AGA screen with an Emu68 HDMI mode, a
-requester tells you this.
+    AHI on the AGA screen (6.1) works on an A1200 with AHI's Paula mode,
+but hasn't been tried with the PiStorm's HDMI sound (Emu68 HDMI modes).
+That is only heard if the AGA picture also goes out through the HDMI;
+other AHI drivers (WinUAE, sound cards) play as normal.  If you pick AHI
+on the AGA screen with an Emu68 HDMI mode, a requester tells you this.
 
     On the RTG screen with AHI (6.1), a 60 Hz game is timed by the
 display rather than by the Amiga's chipset:  each frame is shown at the
@@ -1018,6 +1018,15 @@ next to the ROM.  The file is written when you go back to the menu and
 read back when the cartridge is put in Slot 1 again.  Flash saves work
 only in Slot 1; the ROM file is never changed.  Delete the .flash file
 to start again.
+
+    Cartridges with battery memory (ASCII 8K and 16K types, such as
+Xanadu and Hydlide 2) save to "<cartridge>.sram" in the same way.  The
+file is in the same format as openMSX's.
+
+    If a save can't be written, because the disk is full or
+write-protected for example, AmiMSX tells you when you go back to the
+menu (6.2).  Put the problem right, Continue, and go back to the menu:
+AmiMSX tries again each time.
 
 @endnode
 
@@ -1598,10 +1607,8 @@ MSX setup, just as some Amiga software doesn't today.
 @{fg highlight}    <*> Known issues:
 @{fg text}    -----------------
 
-    6.1 fixes the scrambled frames in Zanac EX Enhanced that were listed
-here in 6.0.  YokoXevi, also listed then, isn't an AmiMSX problem:  its
-title screen colours and faint, flickering logo are the game's own, and
-a real MSX2 shows the same.  Other limits are listed in AmiMSX6.readme.
+    YokoXevi's title screen colours and faint, flickering logo are the
+game's own, and a real MSX2 shows the same.  Known limits are listed in AmiMSX6.readme.
 
     Please report any problems as issues on GitHub:
 https://github.com/z00p/AmiMSX/issues

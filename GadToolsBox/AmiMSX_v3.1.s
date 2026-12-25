@@ -1670,7 +1670,7 @@ MSX2SC:
     DC.L    $00000000
 
 MSX2WTitle:
-    DC.B    'AmiMSX Emulator v6.1 (Pro) '
+    DC.B    'AmiMSX Emulator v6.2 (Pro) '
     INCLUDE 'buildid.i'                ; (4.0) build reference (build.sh)
     DC.B    0
     CNOP    0,2
@@ -3176,10 +3176,10 @@ UnProtectIText0:
 
     CNOP    0,2
 AboutIText0:
-    DC.B    'AmiMSX Emulator v6.1',0
+    DC.B    'AmiMSX Emulator v6.2',0
 
 AboutIText1:
-    DC.B    '(December 15th, 2026)',0
+    DC.B    '(December 26th, 2026)',0
 
 AboutIText2:
     DC.B    'Full Program & Emulation Systems:',0

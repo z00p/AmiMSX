@@ -89,6 +89,8 @@ FlashSave:				; (back from the emulation)
 	BEQ	FlSvR
 	TST.B	CartPathS1
 	BEQ	FlSvR
+	TST.L	DirCartS1		; (6.2) ejected with a save still unwritten
+	BEQ	FlSvR
 	MOVEM.L	D0-D7/A0-A6,-(SP)
 	SF	FlDirty
 	MOVEQ	#0,D6			; Count the marked sectors.
@@ -103,15 +105,18 @@ FlSvC1:	ADDQ.W	#1,D6
 	BEQ	FlSvX
 	BSR	FlName
 	MOVE.L	#FlNameBuf,D1
-	MOVE.L	#$3EE,D2
-	JSR	OPENFILE
-	BEQ	FlSvX
+	MOVE.L	D7,D3			; 8 + 64 KB + 4 a sector
+	MULU.L	#$10004,D3
+	ADDQ.L	#8,D3
+	BSR	SvOpen
+	BEQ	FlSvE
 	MOVE.L	#"AMXF",FlHdr
 	MOVE.W	D7,FlHdr+4
 	CLR.W	FlHdr+6
 	MOVE.L	#FlHdr,D2
 	MOVEQ	#8,D3
 	JSR	WRITEFILE
+	BNE	FlSvE
 	MOVEQ	#0,D6
 FlSvS:	BFTST	FlSect{D6:1}
 	BEQ.S	FlSvS2
@@ -120,6 +125,7 @@ FlSvS:	BFTST	FlSect{D6:1}
 	MOVE.L	#FlHdr,D2
 	MOVEQ	#4,D3
 	JSR	WRITEFILE
+	BNE.S	FlSvE
 	MOVEQ	#0,D5
 FlSvB:	MOVE.L	D6,D0
 	LSL.L	#3,D0
@@ -130,15 +136,60 @@ FlSvB:	MOVE.L	D6,D0
 	MOVE.L	D0,D2
 	MOVE.L	#$2000,D3
 	JSR	WRITEFILE
+	BNE.S	FlSvE
 	ADDQ.W	#1,D5
 	CMP.W	#8,D5
 	BNE.S	FlSvB
 FlSvS2:	ADDQ.W	#1,D6
 	CMP.W	#128,D6
-	BNE.S	FlSvS
+	BNE	FlSvS
 	JSR	CLOSEFILE
 FlSvX:	MOVEM.L	(SP)+,D0-D7/A0-A6
 FlSvR:	RTS
+FlSvE:	JSR	CLOSEFILE		; (6.2) not written: tried again on the
+	ST	FlDirty			; next way back to the menu.
+	BSET	#0,SvErrs
+	BRA.S	FlSvX
+
+; (6.2) SvOpen: D1 = the save file's name, D3 = the bytes to come: opened for
+; writing, Z if it can't be. A file that is there already is written over in
+; place, not emptied first: it needs no new room, so a full disk can't cost
+; the save it holds. New, longer than D3 or empty: MODE_NEWFILE. A file
+; protected against writing is an error (writing in place needn't check it).
+SvOpen:	MOVE.L	D1,SvName
+	MOVE.L	D3,-(SP)
+	JSR	LONGFILE		; (0: no such file)
+	MOVE.L	(SP)+,D3
+	TST.L	D0
+	BEQ.S	SvOpNew
+	BTST	#2,EXAMINE+$77		; fib_Protection, FIBB_WRITE
+	BNE.S	SvOpNo
+	CMP.L	D3,D0
+	BHI.S	SvOpNew
+	MOVE.L	SvName,D1
+	MOVE.L	#$3ED,D2
+	JMP	OPENFILE
+SvOpNew:MOVE.L	SvName,D1
+	MOVE.L	#$3EE,D2
+	JMP	OPENFILE
+SvOpNo:	MOVEQ	#0,D0
+	RTS
+
+; (6.2) SaveReport: back in the menu, a message for each save that failed.
+SaveReport:
+	BCLR	#0,SvErrs
+	BEQ.S	SvRp1
+	LEA	TSvCart,A0
+	JSR	IMPERROR
+SvRp1:	BCLR	#1,SvErrs
+	BEQ.S	SvRp2
+	LEA	TSvPac,A0
+	JSR	IMPERROR
+SvRp2:	BCLR	#2,SvErrs
+	BEQ.S	SvRp3
+	LEA	TSvDskB,A0
+	JSR	IMPERROR
+SvRp3:	RTS
 
 ; FlNameBuf = CartPathS1 + ".flash"
 FlName:	LEA	CartPathS1,A0
@@ -222,14 +273,16 @@ SrLdV2:	MOVE.B	D3,(A1,D2.W)
 	ADDQ.W	#1,D1
 	CMP.W	#$4000,D1
 	BCS.S	SrLdV1
-SrLdX:	MOVEM.L	(SP)+,D0-D7/A0-A6
+SrLdX:	JSR	SrBlkOn			; (6.2) 2 KB: LDIR... keep the mirrors.
+	MOVEM.L	(SP)+,D0-D7/A0-A6
 	RTS
 
 	CNOP	0,4
 SramSave:				; (back from the emulation)
-	TST.B	SramDirty
-	BEQ.S	SrSvR
 	TST.B	SramKind
+	BEQ.S	SrSvR
+	BSR	SramSync
+	TST.B	SramDirty
 	BEQ.S	SrSvR
 	TST.B	CartPathS1
 	BEQ.S	SrSvR
@@ -237,16 +290,71 @@ SramSave:				; (back from the emulation)
 	SF	SramDirty
 	BSR	SrName
 	MOVE.L	#FlNameBuf,D1
-	MOVE.L	#$3EE,D2
-	JSR	OPENFILE
-	BEQ.S	SrSvX
-	MOVE.L	#SramRaw,D2
 	MOVEQ	#0,D3
 	MOVE.W	SramSize,D3
+	BSR	SvOpen
+	BEQ.S	SrSvE
+	MOVE.L	#SramRaw,D2
 	JSR	WRITEFILE
+	BNE.S	SrSvE
 	JSR	CLOSEFILE
 SrSvX:	MOVEM.L	(SP)+,D0-D7/A0-A6
 SrSvR:	RTS
+SrSvE:	JSR	CLOSEFILE		; (6.2) as FlSvE
+	ST	SramDirty
+	BSET	#0,SvErrs
+	BRA.S	SrSvX
+
+; (6.2) SramSync: what the game stored in SramView goes to SramRaw, SramDirty
+; set if it changed. 8 KB: SramView's first 8 KB. 2 KB: each byte's mirrors:
+; one that isn't SramRaw's byte is newer; then all of them get it.
+	CNOP	0,4
+SramSync:
+	MOVEM.L	D0-D5/A0-A1,-(SP)
+	LEA	SramView+$80,A0
+	LEA	SramRaw,A1
+	BTST	#1,SramKind
+	BEQ.S	SrSy2
+	MOVE.W	#$2000/4-1,D0
+SrSy1:	MOVE.L	(A0)+,D1
+	CMP.L	(A1)+,D1
+	BEQ.S	SrSy1N
+	MOVE.L	D1,-4(A1)
+	ST	SramDirty
+SrSy1N:	DBF	D0,SrSy1
+	BRA.S	SrSyX
+SrSy2:	MOVEQ	#0,D0			; D0 = the SRAM offset
+SrSy3:	MOVE.B	(A1,D0.W),D2
+	MOVE.B	D2,D3
+	MOVE.W	D0,D4
+SrSy4:	MOVE.W	D4,D5
+	CMP.W	#$2000,D5
+	BCS.S	SrSy5
+	ADD.W	#$80,D5
+SrSy5:	CMP.B	(A0,D5.W),D2
+	BEQ.S	SrSy6
+	MOVE.B	(A0,D5.W),D3
+SrSy6:	ADD.W	SramSize,D4
+	CMP.W	SramSpan,D4
+	BCS.S	SrSy4
+	CMP.B	D2,D3
+	BEQ.S	SrSy9
+	MOVE.B	D3,(A1,D0.W)
+	ST	SramDirty
+	MOVE.W	D0,D4
+SrSy7:	MOVE.W	D4,D5
+	CMP.W	#$2000,D5
+	BCS.S	SrSy8
+	ADD.W	#$80,D5
+SrSy8:	MOVE.B	D3,(A0,D5.W)
+	ADD.W	SramSize,D4
+	CMP.W	SramSpan,D4
+	BCS.S	SrSy7
+SrSy9:	ADDQ.W	#1,D0
+	CMP.W	SramSize,D0
+	BCS.S	SrSy3
+SrSyX:	MOVEM.L	(SP)+,D0-D5/A0-A1
+	RTS
 
 ; FlNameBuf = CartPathS1 + ".sram"
 SrName:	LEA	CartPathS1,A0
@@ -270,15 +378,19 @@ DiskBSave:				; (back from the emulation)
 	MOVEM.L	D0-D7/A0-A6,-(SP)
 	SF	DskDirtyB
 	MOVE.L	#DISKBNOM,D1
-	MOVE.L	#$3EE,D2
-	JSR	OPENFILE
-	BEQ.S	DkBSvX
-	MOVE.L	DIRFILEB,D2
 	MOVE.L	DskBSize,D3
+	BSR	SvOpen
+	BEQ.S	DkBSvE
+	MOVE.L	DIRFILEB,D2
 	JSR	WRITEFILE
+	BNE.S	DkBSvE
 	JSR	CLOSEFILE
 DkBSvX:	MOVEM.L	(SP)+,D0-D7/A0-A6
 DkBSvR:	RTS
+DkBSvE:	JSR	CLOSEFILE		; (6.2) as FlSvE
+	ST	DskDirtyB
+	BSET	#2,SvErrs
+	BRA.S	DkBSvX
 
 	IFND	NO_PACSRAM
 ; FM-PAC SRAM (5.3): the battery SRAM of the FM-PAC that Sound PSG+FM puts in
@@ -338,21 +450,24 @@ PcSvM:	CMPM.B	(A0)+,(A1)+
 	DBNE	D0,PcSvM
 	BEQ.S	PcSvX
 	MOVE.L	#PacName,D1
-	MOVE.L	#$3EE,D2
-	JSR	OPENFILE
-	BEQ.S	PcSvX
+	MOVE.L	#PACSZ+16,D3
+	BSR	SvOpen
+	BEQ.S	PcSvE
 	MOVE.L	#PacHdr,D2
 	MOVEQ	#16,D3
 	JSR	WRITEFILE
-	BNE.S	PcSvC
+	BNE.S	PcSvE
 	MOVE.L	#PacSram,D2
 	MOVE.L	#PACSZ,D3
 	JSR	WRITEFILE
-	BNE.S	PcSvC
+	BNE.S	PcSvE
 	BSR	PacKeep
-PcSvC:	JSR	CLOSEFILE
+	JSR	CLOSEFILE
 PcSvX:	MOVEM.L	(SP)+,D0-D7/A0-A6
 	RTS
+PcSvE:	JSR	CLOSEFILE		; (6.2) (PacSaved still differs: tried
+	BSET	#1,SvErrs		; again next time)
+	BRA.S	PcSvX
 
 ; PacSaved = PacSram (what the file holds).
 PacKeep:LEA	PacSram,A0
@@ -373,9 +488,18 @@ PacTried:	DC.B	0
 	CNOP	0,4
 FlHdr:		DS.L	2
 DskBSize:	DC.L	0		; drive B's image size (LoadDiskB)
+SvName:		DC.L	0
+SvErrs:		DC.B	0		; saves that failed (SaveReport): bit 0 the
+					; cartridge's, 1 the FM-PAC's, 2 drive B
+SvBad:		DC.B	0
 FlBanks:	DC.W	0
 CartPathS1:	DS.B	256		; the Slot 1 cartridge's file
 FlNameBuf:	DS.B	264
 FlExt:		DC.B	".flash",0
 SrExt:		DC.B	".sram",0
+TSvCart:	DC.B	"Can't write the cartridge save",0
+TSvPac:		DC.B	" Can't write the FM-PAC save. ",0
+TSvDskB:	DC.B	"  Can't write drive B's disk. ",0
+TSvDisk:	DC.B	"Disk not saved: write error.  ",0
+TSvTape:	DC.B	"Tape not saved: write error.  ",0
 	EVEN

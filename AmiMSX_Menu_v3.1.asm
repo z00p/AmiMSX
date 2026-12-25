@@ -1239,7 +1239,7 @@ MCNoCpuT:
 	MOVEM.L	MCEROS(PC),D0-D7/A0-A6
 	JSR	OPENMC68020WINDOW
 	LEA	MC68020PUNTS,A1
-	BSR	CONTROL
+	JSR	CONTROL			; (6.2: out of BSR range, turbo R)
 	JSR	CLOSEMC68020WINDOW
 MC68020RET:
 	MOVEQ	#-1,D0
@@ -2708,6 +2708,7 @@ SiSaveTape:
 	MOVE.W	SizeCaset,D3
 	MOVE.L	DirCaset,D2
 	BSR	WRITEFILE
+	SNE	SvBad			; (6.2)
 
 	move.l  LOADDECWnd,a0
 	BSR	PNORM
@@ -2715,6 +2716,11 @@ SiSaveTape:
 
 	BSR	CLOSEFILE
 	BSR	ENAMOUSE
+	TST.B	SvBad
+	BEQ.S	SaveTapeOK
+	LEA	TSvTape,A0
+	BRA	IMPERROR
+SaveTapeOK:
 	RTS
 	CNOP	0,4
 IDTape:	DC.L	"MSX2"
@@ -3014,6 +3020,8 @@ InsertSl1:
 
 	SF	CartLoadOK
 	BSR	Insert
+	TST.B	CartLoadOK
+	BEQ	InsSl1No
 
 	BSR	MiraCheckCart
 	ADDQ.B	#1,D0
@@ -3029,10 +3037,21 @@ InsertSl1:
 	MOVE.L	CheckId(PC),CheckIdS1
 	JSR	FlashLoad		; (4.0) a flash cartridge's saved sectors
 	JSR	SramLoad		; (4.4) and an SRAM cartridge's SRAM
-	TST.B	CartLoadOK		; The cartridge's own settings, if it
-	BEQ.S	InsSl1NoGP		; has any (GPLoad).
-	BSR	GPLoad
-InsSl1NoGP:
+	BRA	GPLoad			; The cartridge's own settings, if any.
+; (6.2) Nothing loaded (Cancel, an error). BucCart says what became of the
+; cartridge that was in: not 0, it is still there and all its state (mapper,
+; saves, settings) stays as it is; 0, Insert freed it before it failed: the
+; slot is empty now, as with Eject.
+InsSl1No:
+	TST.L	BucCart
+	BNE.S	InsSl1NoX
+	TST.L	BucCartS1
+	BEQ.S	InsSl1NoX		; (it was empty before too)
+	CLR.L	BucCartS1		; (the memory is freed already)
+	BSR	EjectSl1
+	JSR	FlashLoad		; (CartLoadOK clear: these forget the
+	JSR	SramLoad		; cartridge's saves)
+InsSl1NoX:
 	RTS
 
 ; ---------------------------------------------------------------------
@@ -3317,9 +3336,10 @@ GPShowPad1:
 GPShowPad2:
 	RTS
 
-; GPName = FILENOM + ".prefs".
+; GPName = CartPathS1 + ".prefs" (6.2: it was FILENOM, the last file opened:
+; a disk image or a Slot 2 cartridge loaded after the game got its settings).
 GPBuild:
-	LEA	FILENOM,A0
+	LEA	CartPathS1,A0
 	LEA	GPName,A1
 	MOVE.W	#$200-1,D0
 GPBuild1:
@@ -3602,7 +3622,10 @@ InsertSl2:
 	MOVE.W	PagCartS2(PC),PagCart
 	MOVE.L	#Slot2Cart,SlotxCart
 
+	SF	CartLoadOK
 	BSR	Insert
+	TST.B	CartLoadOK		; (6.2) as InsertSl1
+	BEQ.S	InsSl2No
 
 	BSR	MiraCheckCart
 	ADDQ.B	#1,D0
@@ -3616,6 +3639,15 @@ InsertSl2:
 	MOVE.L	BucCartAdd(PC),BucCartAddS2
 	MOVE.W	PagCart(PC),PagCartS2
 	MOVE.L	CheckId(PC),CheckIdS2
+	RTS
+InsSl2No:
+	TST.L	BucCart
+	BNE.S	InsSl2NoX
+	TST.L	BucCartS2
+	BEQ.S	InsSl2NoX
+	CLR.L	BucCartS2
+	BSR	EjectSl2
+InsSl2NoX:
 	RTS
 
 	CNOP	0,8
@@ -4896,13 +4928,19 @@ NoChapuzaS1DD:
 	SUB.L	#1024,D3
 	MOVE.L	DIRFILE,D2
 	BSR	WRITEFILE
-	BSR	CLOSEFILE
+	SNE	SvBad			; (6.2) not all written: say so, and the
+	BSR	CLOSEFILE		; disk stays 'modified'.
 
 	move.l  LOADDECWnd,a0
 	BSR	PNORM
 	JSR	CLOSELOADDECWINDOW
 	BSR	ENAMOUSE
 
+	TST.B	SvBad
+	BEQ.S	SAVEVD0OK
+	LEA	TSvDisk,A0
+	BRA	IMPERROR
+SAVEVD0OK:
 	SF	MVDMODIFI		; MVD ya grabado.
 
 	RTS
@@ -5880,6 +5918,7 @@ SADES2DD:
 	MOVE.L	#(9*$200),D5
 SADES2DDB:
 
+	SF	DISKERRORES		; (6.2)
 	MOVEQ	#0,D1
 	MOVEQ	#0,D3
 	MOVE.W	#80-1,D0
@@ -5910,6 +5949,10 @@ SADIBUC:
 	MOVE.L	A0,40(A1)
 	MOVE.L	$4.w,A6
 	JSR	-$1C8(A6)
+	TST.L	D0			; (6.2) as LOADDISK
+	BEQ.S	SADINOER
+	ST	DISKERRORES
+SADINOER:
 	MOVEM.L	(SP)+,D0-D5/A0
 	ADD.W	#(9*$200),A0
 	ADD.L	D5,D1			; Seg�n 1DD o 2DD
@@ -5927,6 +5970,11 @@ SADIBUC:
 	JSR	CLOSELOADDECWINDOW
 	BSR	ENAMOUSE
 
+	TST.B	DISKERRORES(PC)		; (6.2) Not all written: the disk stays
+	BEQ.S	SADIOK			; 'modified'.
+	LEA	TSvDisk,A0
+	BRA	IMPERROR
+SADIOK:
 	SF	MVDMODIFI		; MVD ya grabado.
 	
 	RTS
@@ -7959,6 +8007,7 @@ SIREINTM:
 	MOVE.L	D7,-(SP)
 	BSR	RefrescaReloj
 	BSR	ENAMOUSE
+	JSR	SaveReport		; (6.2) a save that couldn't be written
 	MOVE.L	(SP)+,D7
 ;  -------------------------
 

@@ -45,7 +45,7 @@ AUTO_RULES = [
     ("tests/keys/try/", None), ("tests/", "smoke"),
     ("tools/keyscript.py", "smoke"), ("tools/", None), ("winuae/", "smoke"),
     ("AmiMSX_FM_v4.asm", "smoke"), ("AmiMSX_Psx_v4.asm", "smoke"), ("Sound/", "smoke"),
-    ("AmiMSX_Menu", "smoke"), ("GadToolsBox/", "smoke"), ("AmiMSX_Saves_v4.asm", "smoke"),
+    ("AmiMSX_Menu", "smoke"), ("GadToolsBox/", "smoke"), ("AmiMSX_Saves_v4.asm", "smoke"), ("AmiMSX_Sram_v6.asm", "smoke"),
     ("AmiMSX_Rtg_v4.asm", "smoke"), ("AmiMSX_Dbuf_v4.asm", "smoke"),
     ("AmiMSX_RomDb_v4.asm", "feature:mapper:"), ("AmiMSX4.romdb", "feature:mapper:"),
     ("AmiMSX2.mapper", "feature:mapper:"), ("AmiMSX4.diskdb", "feature:disk"),

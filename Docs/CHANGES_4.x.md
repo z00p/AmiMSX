@@ -4,6 +4,18 @@ AmiMSX 4.x to 6.x are a community update of AmiMSX by Juan Antonio Gómez Gálve
 
 Please report problems as issues at https://github.com/z00p/AmiMSX/issues.
 
+## 6.2 (26 Dec 2026)
+
+Fixes to game saves and disk images.
+
+- **Cartridge SRAM: every kind of write is kept.** Only LD (HL),A, LD (HL),n and LD (nn),A reached the SRAM of an ASCII8 or ASCII16 cartridge. Block copies (LDIR), 16-bit stores, PUSH, INC (HL), SET, (IX+d) and the rest were lost. While SRAM is in 8000h-BFFFh the page's write pointers are now the SRAM itself. A test cartridge that uses every kind of write saves the same file as openMSX on all four SRAM types (ASCII8 and ASCII16, 2 KB and 8 KB). On 2 KB cartridges a block copy reaches every address the memory shows at: Deep Dungeon clears past the end of its 2 KB and then copies the save in.
+- **Continue keeps the cartridge's banks.** The first Continue after Power ON took the cartridge for a new one and put its ROM and SRAM banks back to the power-on ones. A game that picks its banks once could go on with the wrong ROM bank, or stop saving.
+- **Slot 1 requester: Cancel, or a file that doesn't load, leaves the cartridge alone.** The game still in the slot used to lose its .sram and .flash saves from then on, and could get the wrong mapper.
+- **Saves that can't be written.** Write errors on the .sram, .flash and FMPAC.PAC files, drive B's image, Save Disk and Save Tape were ignored, and the save was treated as done. AmiMSX now shows a message back in the menu, keeps the save as unsaved and tries again on the next return to the menu. A save file that already exists is written over in place, so a full disk can't empty it first.
+- **Save Game Settings** uses the Slot 1 cartridge's name. It used the last file opened, so a disk or a Slot 2 cartridge loaded after the game got the settings.
+- **Disk BIOS (DSKIO): sectors past the end of the image** give a disk error (record not found). A write there went into the Amiga memory after the image. The WD2793 controller has the same check.
+- **Known limit:** a 2 KB SRAM shows at several addresses (mirrors). Block copies and the LD (HL) and LD (nn),A stores reach all of them; the other stores (PUSH, LD (nn),HL, (IX+d), INC (HL), SET...) are seen at the other mirrors only after the next visit to the menu.
+
 ## 6.1 (15 Dec 2026)
 
 - **Sound menu.** Sound Mix, FM Engine, Audio Filter, Sound Output and AHI Mode have moved from the Emulation menu to a new Sound menu between Emulation and Input. Saved settings are unchanged.
