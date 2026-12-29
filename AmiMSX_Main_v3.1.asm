@@ -812,9 +812,9 @@ CodeLo:
 VAMOS:
 	JMP	ANEM
 	IFD	TURBOR			; (5.1) the turbo R build ships as "AmiMSX Turbo R"
-	DC.B	"$VER:AmiMSX Turbo R Emulator v6.2 ("
+	DC.B	"$VER:AmiMSX Turbo R Emulator v6.3 ("
 	ELSE
-	DC.B	"$VER:AmiMSX Emulator v6.2 ("
+	DC.B	"$VER:AmiMSX Emulator v6.3 ("
 	ENDC
 	INCLUDE	"buildid.i"		; (4.0) build date and commit (build.sh)
 	DC.B	")",0,0
@@ -1570,8 +1570,11 @@ SiAGA:
 	IFND	NO_PACSRAM
 	JSR	PacFind			; (5.3) An FM-PAC cartridge (Slot 1 or 2)
 	TST.B	PacCart			; has the OPLL: Sound PSG plays as PSG+FM.
-	BEQ.S	PacSndX			; (SCC and SCC+ stay: one of SCC and FM.)
-	TST.B	D7
+	BEQ.S	PacSndX			; (6.3) SCC and SCC+ as SCC+FM, SCC+ and FM.
+	CMP.B	#2,D7
+	BHI.S	PacSndX
+	ADDQ.B	#4,D7
+	CMP.B	#4,D7
 	BNE.S	PacSndX
 	MOVE.B	#3,D7
 PacSndX:
@@ -1587,6 +1590,13 @@ PacSndX:
 SiFMX0:	ST	FMXOn
 	SF	D7
 NoFMX0:
+	IFD	SCCMIX
+	CMP.B	#5,D7			; (6.3) 5: SCC+FM, both in the Sound mix (6:
+	BCS.S	NoFMXSc			; SCC+ and FM, with an FM-PAC cartridge).
+	ST	FMXOn			; Without the mix it is SCC or SCC+, and the
+	SUBQ.B	#4,D7			; game finds no FM (SccMxI0 below).
+NoFMXSc:
+	ENDC
 	SF	FMXPsg			; (5.4) Sound PSG: the FMX engine runs for
 	TST.B	FMXOn			; the Sound mix, without FM (FMXInit
 	BNE.S	NoFMXPs			; drops it for Classic). A tone-off
@@ -1850,8 +1860,12 @@ NoEsFMPak:
 	BCC.S	SccMxI0			; (SccMixFrame), and the PSG's writes are
 	JSR	FMXInit			; logged as with FM.
 	TST.B	FMXMixOn
-	BEQ.S	SccMxI0
+	BNE.S	SccMxI1
+	SF	FMXOn			; (6.3) Classic: Paula has the SCC, no FM.
+	BRA.S	NoEsFMX
+SccMxI1:
 	MOVE.L	#OUTA1,OUTS+($A1*4)
+	BRA.S	NoEsFMX
 SccMxI0:
 	ENDC
 	TST.B	FMXOn			; (4.0) Sound chip FM: the FMX engine reset.
@@ -1914,8 +1928,9 @@ PacNoExp:
 	ENDC
 	LEA	MapNorm(PC),A0
 	BRA.S	ConMapper
-ConMapperS:
-	LEA	MapMapp(PC),A0
+ConMapperS:				; (6.3) The hooked writes, charging their
+	LEA	MapExp,A0		; cycles (up to 6.2 they cost none, so the Z80
+					; ran fast with a mapped cartridge).
 ConMapper:
 	LEA	Instr+4,A1
 
@@ -2239,8 +2254,6 @@ ExcInst:MOVE.L	(A1),(A2)+
 MapNorm:DC.L	LDMA,LDHLA,LDHLB,LDHLC,LDHLD,LDHLE
 	DC.L	LDHLH,LDHLL,LDBCA,LDDEA,LDHLMN
 
-MapMapp:DC.L	LDMAd,LDHLAd,LDHLBd,LDHLCd,LDHLDd,LDHLEd
-	DC.L	LDHLHd,LDHLLd,LDBCAd,LDDEAd,LDHLMNd
 ; ---------------------------------------<=
 
 ; ---------------------------------------=> Texto para Kb de RAM.
@@ -3505,6 +3518,7 @@ Slt1EsPowerOn:
 						; Continue put every bank back to
 						; its power-on one.
 	SF	Slot1Cart
+	JSR	SccPon				; (6.3) The SCC's page and waves.
 	CLR.L	SramR				; (4.4) The SRAM banks: ROM again.
 	MOVE.L	#SCCKO-$8000,SLOT1+20		; (6.2) (SramWP2, SramWP3)
 	MOVE.L	#SCCKO-$8000,SubSLOT1+20
@@ -3687,6 +3701,7 @@ NoMMusS1:
 Slt2EsPowerOn:
 	MOVE.L	CheckIdS2,CheckIdS2Old		; (6.2) (as Slot 1)
 	SF	Slot2Cart
+	CLR.L	SccSrc				; (6.3)
 
 	MOVE.L	#NOMEM-$4000,SLOT2+8
 	MOVE.L	#NOMEM-$8000,SLOT2+16
@@ -3922,6 +3937,7 @@ MaskOkS2:
 	ENDR
 
 	ENDC
+	JSR	SrBlkOn			; (6.3) LDIR... for an SCC cartridge.
 	IFND	NO_PACSRAM
 	JSR	PacSlot			; (5.3) the FM-PAC slot's page 1 and writes.
 	ENDC
@@ -5305,22 +5321,6 @@ MLDRR:	MACRO
 	MOVE.W	D0,D1
 	CogePag	D1,\1
 	Otra	\4
-	ENDC
-
-
-	IFC	"10d","\3"	; Mover registros bajos a (HL,DE,BC)
-	CogePagE \1,A4
-	MOVE.B	\2,(A4)
-	JMP	([PagRuts.W,PC,D1.W*4])
-	ENDC
-
-
-	IFC	"11d","\3"	; Mover registros altos a (HL,DE,BC)
-	CogePagE \1,A4
-	ROR.W	#8,\2
-	MOVE.B	\2,(A4)
-	ROR.W	#8,\2
-	JMP	([PagRuts.W,PC,D1.W*4])
 	ENDC
 
 
@@ -9075,44 +9075,11 @@ ICPD:
 
 ; -========================================================-
 
-LDHLBd:	MLDRR	D4,D5,11d,1
-LDHLCd:	MLDRR	D4,D5,10d,1
-LDHLDd:	MLDRR	D4,D6,11d,1
-LDHLEd:	MLDRR	D4,D6,10d,1
-LDHLHd:	MLDRR	D4,D4,11d,1
-LDHLLd:	MLDRR	D4,D4,10d,1
-
-LDHLMNd:CogePagE D4,A4
-	MOVE.B	(A5)+,(A4)
-	BEQ.S	LDHLMN0d
-	JMP	([PagRuts.W,PC,D1.W*4])
-	CNOP	0,4
-LDHLMN0d:MOVE.B	D1,D2
-	CheckB	(A4)
-	JMP	([PagRuts-$400.W,PC,D2.W*4])
-
-LDHLAd:	MLDRR	D4,D7,10d,1
-LDBCAd:	MLDRR	D5,D7,10d,1
-LDDEAd:	MLDRR	D6,D7,10d,1
-
-LDMAd:	MOVE.W	(A5)+,D1
-	TST.B	D1
-	BEQ.S	LDMAMd
-	ROR.W	#8,D1
-	CogePagE D1,A4
-	MOVE.B	D7,(A4)
-	JMP	([PagRuts.W,PC,D1.W*4])
-	CNOP	0,4
-LDMAMd:	CheckW	D1
-	ROR.W	#8,D1
-	CogePagE D1,A4
-	MOVE.B	D7,(A4)
-	JMP	([PagRuts.W,PC,D1.W*4])
-
-; (turbo R) The hooked writes as LDMAd.. above, but charging the cycles
-; (Otra n: n+1) before the slot's routine (PagRuts ends in Otra2, which
+; The hooked writes: the byte is stored, the cycles are charged (Otra n:
+; n+1), then the slot's routine runs (PagRuts; it ends in Otra2, which
 ; charges nothing). The line end is then seen at the next instruction.
-; (5.3) In every build: the FM-PAC's registers use them too.
+; Used by the turbo R machine, the FM-PAC (5.3), the disk controller and
+; (6.3) the mapped cartridges.
 T8WR:	MACRO			; \1 address, \2 source, \3 H = high byte
 	CogePagE \1,A4
 	IFC	"H","\3"
@@ -9313,42 +9280,61 @@ INAA:
 
 	CNOP	0,8
 OUTAA:
+	MOVE.B	PAA(A3),D2
 	MOVE.B	D1,PAA(A3)
+	EOR.B	D1,D2
+	BMI.S	PpiClk
 	RTS
 
 ; -------------------------------
+; The PPI's control port. Bit 7 clear: port C's bit 1-3 := bit 0 (6.3: any of
+; them, not only CAPS). Mode words (bit 7 set) are ignored.
 	CNOP	0,8
 OUTAB:
-	CMP.B	#$0C,D1
-	BNE.S	NoEsCaps0
-	BCLR	#6,PAA(A3)
-	RTS
-NoEsCaps0:
-	CMP.B	#$0D,D1
-	BNE.S	NoEsCaps1
-	BSET	#6,PAA(A3)
-	RTS
-NoEsCaps1:
+	TST.B	D1
+	BMI.S	OUTABR
+	MOVE.B	PAA(A3),D2
+	LSR.B	#1,D1
+	BCS.S	OUTAB1
+	AND.W	#7,D1
+	BCLR	D1,PAA(A3)
+	BRA.S	OUTAB2
+OUTAB1:	AND.W	#7,D1
+	BSET	D1,PAA(A3)
+OUTAB2:	MOVE.B	PAA(A3),D1
+	EOR.B	D1,D2
+	BMI.S	PpiClk
+OUTABR:	RTS
 
-	TST.B	SFXCHIP
-	BNE.S	OUTABR
+; (6.3) Port C bit 7 changed: the MSX's 1-bit sound output (key click). In the
+; Sound mix it goes into the PSG's log as register 16 (PsxWrite), at its cycle.
+; Classic: on channel 3, if the noise, the FM and the SCC leave it free.
+PpiClk:	TST.B	FMXMixOn
+	BEQ.S	PpiClC
+	CMP.W	#PSGLOGMAX*8,PsgLogN
+	BCC.S	PpiClX
+	LEA	PsgLog,A4
+	ADDA.W	PsgLogN,A4
+	MOVE.B	#16,(A4)+
+	MOVE.B	PAA(A3),(A4)+
+	MOVE.W	CurLine(A3),(A4)+
+	MOVE.W	(A3),(A4)
+	ADDQ.W	#8,PsgLogN
+PpiClX:	RTS
+PpiClC:	TST.B	SFXCHIP
+	BNE.S	PpiClX
 	TST.B	FMXOn			; (4.0) channel 3 is FMX's.
-	BNE.S	OUTABR
-	TST.B	FMXPsg			; (5.4) (Sound PSG through the mix)
-	BNE.S	OUTABR
-
+	BNE.S	PpiClX
 	MOVE.B	PSG+7(A3),D2
 	AND.B	#%00111000,D2
 	EOR.B	#%00111000,D2
-	BNE.S	OUTABR
+	BNE.S	PpiClX
 	MOVE.L	#ONDA1,$DFF0D0	; ** Cuando no hay ruido **
 	MOVE.W	#1,$DFF0D4
 	MOVE.W	#1,$DFF0D6
-	LSR.B	#1,D1
-	BCS.S	SUENA1
 	MOVE.W	#0,$DFF0D8
-OUTABR:	RTS
-SUENA1:
+	TST.B	PAA(A3)
+	BPL.S	PpiClX
 	MOVE.W	#50,$DFF0D8
 	RTS
 
@@ -11607,6 +11593,10 @@ FlashS3:
 	BNE.S	FlashS6
 	MOVE.W	FlPage,D4
 	MOVE.L	PagRead(A3,D4.W),A0
+	CMP.L	#SCCRP,A0		; (6.3) (the SCC is in: its bank)
+	BNE.S	FlashP1
+	MOVE.L	SccSrc,A0
+FlashP1:
 	AND.B	D3,(A0,D1.L)
 	MOVE.L	D1,D4			; (the bank, for the save)
 	AND.L	#$E000,D4
@@ -11633,6 +11623,10 @@ FlashS5:
 	BNE.S	FlashRs
 	MOVE.W	FlPage,D4
 	MOVE.L	PagRead(A3,D4.W),A0
+	CMP.L	#SCCRP,A0		; (6.3) as FlashS3
+	BNE.S	FlashE1
+	MOVE.L	SccSrc,A0
+FlashE1:
 	MOVE.L	D1,D4
 	AND.L	#$E000,D4
 	ADD.L	D4,A0			; this bank's data
@@ -11659,10 +11653,13 @@ FlashEf:
 	DBF	D3,FlashEf
 	LEA	$80(A0),A0
 	DBF	D4,FlashEb
+	BRA.L	SccEra			; (6.3) (the copy of the SCC's bank)
 FlashRs:
 	SF	FlState
 FlashX:
 	MOVEM.L	FlSave,D3-D4/A0
+	CMP.W	#16,FlPage		; (6.3) a command is no store: the
+	BEQ.L	SccStr			; ROM's byte back in the SCC's page.
 	Otra2
 
 FlSave:	DS.L	3
@@ -11711,7 +11708,8 @@ SCC18:
 	BNE	FlashW8
 	AND.W	#$1800,D1
 	CMP.W	#$1000,D1
-	BEQ	Pag2S1
+	BEQ.L	Pag2SC			; (6.3) bank 3Fh: the SCC reads back
+	BCS.L	SccStr			; (6.3) (a store in ROM)
 	Otra2
 
 SCC1A:
@@ -11815,8 +11813,8 @@ SCC28:
 	SUB.L	PagWrite+16(A3),D1
 
 	SUB.W	#$9000,D1
-	BEQ.S	Pag2S1
-	Otra2
+	BEQ.L	Pag2SC			; (6.3) as SCC18
+	BRA.L	SccStr
 
 KON28:
 	MOVE.L	A4,D1
@@ -12169,7 +12167,8 @@ SCC18b:
 	SUB.L	PagWrite+16(A3),D1
 	AND.W	#$1800,D1
 	CMP.W	#$1000,D1
-	BEQ	Pag2S1b
+	BEQ.L	Pag2SCb			; (6.3) as SCC18
+	BCS.L	SccStr
 	Otra2
 
 SCC1Ab:
@@ -12270,8 +12269,8 @@ SCC28b:
 	SUB.L	PagWrite+16(A3),D1
 
 	SUB.W	#$9000,D1
-	BEQ.S	Pag2S1b
-	Otra2
+	BEQ.L	Pag2SCb
+	BRA.L	SccStr
 
 KON28b:
 	MOVE.L	A4,D1
@@ -12290,6 +12289,7 @@ Pag2S1b:
 	MULU	#$2080,D1
 	ADD.L	MapROMBase2(A3),D1
 	SUB.L	#$8000,D1
+Pag2Jb:					; (6.3) (Pag2SCb: the SCC)
 
 	MOVE.L	D1,PagRead+16(A3)
 	MOVE.L	D1,SLOTS+(32*2)+16(A3)
@@ -29472,6 +29472,7 @@ Mode5ModX:
 	INCLUDE	"AmiMSX_Asx_v5.asm"	; (5.2) ASCII16-X cartridges.
 	INCLUDE	"AmiMSX_Neo_v5.asm"	; (5.4) NEO-16 cartridges.
 	INCLUDE	"AmiMSX_Sram_v6.asm"	; (6.2) cartridge SRAM
+	INCLUDE	"AmiMSX_Scc_v6.asm"	; (6.3) The SCC read back.
 	IFND	NO_PACSRAM
 	INCLUDE	"AmiMSX_Pac_v5.asm"	; (5.3) The FM-PAC's SRAM.
 	ENDC
@@ -35512,6 +35513,7 @@ FMXCh:		DS.B	9*CH_SIZE
 ; (4.7) Sound mix (AmiMSX_Psx_v4.asm)
 	CNOP	0,4
 PsxR:		DS.B	16		; its copy of the PSG registers
+PsxClk:		DS.L	1		; (6.3) the key click's level (0 or PSX_CLICK)
 PsxCh:		DS.B	3*PX_SIZE	; tone channels
 PsxNpos:	DS.L	1		; noise bit position, 18.14
 PsxNdn:		DS.L	1		; noise bits a sample, 18.14

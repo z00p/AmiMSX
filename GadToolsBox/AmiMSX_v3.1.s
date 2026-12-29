@@ -1438,6 +1438,7 @@ SoundLabels:
     DC.L    SoundLab2
     DC.L    SoundLab3
     DC.L    SoundLab4
+    DC.L    SoundLab5
     DC.L    0
 
 DISKverLabels:
@@ -1513,6 +1514,7 @@ SoundLab1:    DC.B    'SCC',0
 SoundLab2:    DC.B    'SCC+',0
 SoundLab3:    DC.B    'PSG+FM',0          ; (4.0) MSX-Music (FMX)
 SoundLab4:    DC.B    'FM lite',0         ; (4.0) the same, 4 loudest FM voices
+SoundLab5:    DC.B    'SCC+FM',0          ; (6.3) both, in the Sound mix
 
     CNOP    0,2
 
@@ -1670,7 +1672,7 @@ MSX2SC:
     DC.L    $00000000
 
 MSX2WTitle:
-    DC.B    'AmiMSX Emulator v6.2 (Pro) '
+    DC.B    'AmiMSX Emulator v6.3 (Pro) '
     INCLUDE 'buildid.i'                ; (4.0) build reference (build.sh)
     DC.B    0
     CNOP    0,2
@@ -3176,10 +3178,10 @@ UnProtectIText0:
 
     CNOP    0,2
 AboutIText0:
-    DC.B    'AmiMSX Emulator v6.2',0
+    DC.B    'AmiMSX Emulator v6.3',0
 
 AboutIText1:
-    DC.B    '(December 26th, 2026)',0
+    DC.B    '(December 29th, 2026)',0
 
 AboutIText2:
     DC.B    'Full Program & Emulation Systems:',0

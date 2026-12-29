@@ -32,6 +32,8 @@ PSG_FULL = round(FM_FULL / OMSX_FM_FULL * 21000 / 9000)   # a channel at level 1
 # YM2149 levels: 32 steps of 1.5 dB, 0 = silent (openMSX YM2149EnvelopeTab)
 ENV = [0] + [round(PSG_FULL * 2 ** (-(31 - i) / 4)) for i in range(1, 32)]
 VOL = [0] + [ENV[2 * v + 1] for v in range(1, 16)]
+# (6.3) The key click output: openMSX's DAC (0 or 127/128) at volume 16000
+CLICK = round(PSG_FULL * 16000 / 21000 * 127 / 128)
 
 # Noise: openMSX's LFSR from 1; the bit sequence, period 2^17 - 1
 NOISE_LEN = (1 << 17) - 1
@@ -82,6 +84,7 @@ class Psg:
         s.eper = 1 << 14              # envelope: step period, ticks 18.14
         s.ecnt = 0
         s.estep, s.eatt, s.ehold, s.ealt, s.eheld = 0x1F, 0, True, False, True
+        s.click = 0                   # (6.3) key click level
         s.xl = s.xr = 0                # high-pass: last input, output (x 256)
         s.yl = s.yr = 0
 
@@ -103,6 +106,9 @@ class Psg:
         s.r[13] = regs[13]
 
     def write(s, reg, v):
+        if reg == 16:                 # (6.3) PPI port C, bit 7
+            s.click = CLICK if v & 0x80 else 0
+            return
         reg &= 15
         s.r[reg] = v
         if reg < 6:
@@ -194,8 +200,8 @@ class Psg:
                 k = s.ecnt // s.eper
                 s.ecnt -= k * s.eper
                 s._env_steps(k)
-        l >>= 2
-        r >>= 2
+        l = (l >> 2) + s.click
+        r = (r >> 2) + s.click
         s.yl += ((l - s.xl) << 8) - (s.yl >> s.hp)
         s.yr += ((r - s.xr) << 8) - (s.yr >> s.hp)
         s.xl, s.xr = l, r
@@ -285,7 +291,8 @@ def write_inc(path):
          f"PSX_AGCN=\t{AGC_N}", f"PSX_AGCK0=\t{AGC_K0}",
          f"PSX_AGCFLOOR=\t{AGC_FLOOR}", f"PSX_AGCHOLD=\t{AGC_HOLD}",
          f"PSX_AGCAGAIN=\t{AGC_AGAIN}",
-         f"PSX_NOISELEN=\t{NOISE_LEN}", f"PSX_HPSHIFT=\t{HP_SHIFT}"]
+         f"PSX_NOISELEN=\t{NOISE_LEN}", f"PSX_HPSHIFT=\t{HP_SHIFT}",
+         f"PSX_CLICK=\t{CLICK}"]
     L += dcw("PsxEnv", ENV) + dcw("PsxVol", VOL)
     L += dcw("PsxAgcQ8", AGC_Q8) + dcw("PsxAgcDn", AGC_DOWN) + dcw("PsxAgcUp", AGC_UP)
     open(path, "w", newline="\n").write("\n".join(L) + "\n")

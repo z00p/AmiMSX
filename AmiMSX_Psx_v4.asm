@@ -119,6 +119,8 @@ PsxInR:	MOVE.B	(A1,D0.W),D1
 	CMP.W	#13,D0
 	BNE.S	PsxInR
 	MOVE.B	13(A1),PsxR+13
+	MOVE.B	REGS+PAA,D1		; (6.3) the key click output as it is
+	BSR.S	PsxWClk
 	IFD	PSXREC
 	TST.L	PsxRecEP		; (check build: first start only) the
 	BNE.S	PsxInRc			; registers at the start.
@@ -153,8 +155,18 @@ PsxSN1:	ADD.L	D1,D1
 	RTS
 
 ; -------------------------------------> A register write: D0.W = register
-; (0-13), D1.B = value (Psg.write). Uses D0-D3, A3.
+; (0-13), D1.B = value (Psg.write). Uses D0-D3, A3. (6.3) Register 16: the
+; PPI's port C, bit 7 the key click output (a level, as on the MSX).
+PsxWClk:
+	MOVEQ	#0,D3
+	TST.B	D1
+	BPL.S	PsxWC1
+	MOVE.W	#PSX_CLICK,D3
+PsxWC1:	MOVE.L	D3,PsxClk
+	RTS
 PsxWrite:
+	CMP.W	#16,D0
+	BEQ.S	PsxWClk
 	LEA	PsxR,A3
 	MOVE.B	D1,(A3,D0.W)
 	CMP.W	#6,D0
@@ -426,8 +438,10 @@ PSXSMP	MACRO
 	BEQ.S	\@a4
 	LSR.L	#2,D5
 	LSR.L	#2,D6
+	ADD.L	PsxClk,D6		; (6.3) the key click, in the centre
 	PSXHP	D6,PsxXR,PsxYR,\1
-\@a4:	PSXHP	D5,PsxXL,PsxYL,\1
+\@a4:	ADD.L	PsxClk,D5
+	PSXHP	D5,PsxXL,PsxYL,\1
 	RTS
 	ENDM
 PsxSample:
@@ -577,6 +591,8 @@ PsxFrS5:MOVE.B	(REGS+PSG.L,D0.W),D1
 PsxFrS6:ADDQ.W	#1,D0
 	CMP.W	#14,D0
 	BNE.S	PsxFrS5
+	MOVE.B	REGS+PAA,D1
+	BSR	PsxWClk
 PsxFrS4:CLR.W	PsgLogN
 	BRA	PsxOut
 

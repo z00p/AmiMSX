@@ -148,7 +148,7 @@ FHkLDAHL:	FHKRR	D4,D7,L,LDAHL
 ; mapper cartridge the plain writes (MapNorm) never call the slot routines, so
 ; while the controller shows they become MapExp's (the FM-PAC's: they charge
 ; the cycles, then PagRuts). Only plain entries are swapped, and only swapped
-; ones are put back (FdcHkM), so MapMapp/MapExp set elsewhere stay.
+; ones are put back (FdcHkM), so MapExp's set elsewhere stay.
 	CNOP	0,4
 FdcHkTab:
 	IFND	FDCWRONLY

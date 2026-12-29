@@ -4,6 +4,16 @@ AmiMSX 4.x to 6.x are a community update of AmiMSX by Juan Antonio Gómez Gálve
 
 Please report problems as issues at https://github.com/z00p/AmiMSX/issues.
 
+## 6.3 (29 Dec 2026)
+
+Sound, and the Z80's timing in MegaROM games.
+
+- **SCC and FM together.** Sound has a new choice, SCC+FM: the SCC, the FM and the PSG in the same Sound Mix (Mono or Stereo). A Konami SCC cartridge with "OPLL" in it gets it by itself, unless settings are saved for the game or the mix is Classic. Checked on the Vampire Killer smooth scroll hack: over 2,100 frames, the mix less the SCC is the FM of a PSG+FM run in every frame, with FM Engine Fast and Accurate. In Classic it plays as SCC, and the game finds no FM. With an FM-PAC cartridge, SCC and SCC+ take its FM as well.
+- **Key click.** Port C bit 7 (the MSX's 1-bit sound), written through AAh or ABh, is played in the Sound Mix at its own cycle, at openMSX's level. ABh now sets or clears any bit of port C, not only CAPS.
+- **Konami SCC: reading it back.** With bank 3Fh in 9000h, 9800h-9FFFh gave the ROM. It now gives the SCC's waves, and FFh for its registers in block copies. Bun Ga Rua stops its music with an LDIR through the SCC, which copied ROM bytes into the waves and periods and left a low note on.
+- **MegaROM cartridges: memory writes take their time.** LD (BC),A, LD (DE),A, LD (HL),r, LD (HL),n and LD (nn),A cost the Z80 nothing with a MegaROM in. All 959 instruction timings now match openMSX (948 before). Space Manbow was 192 ms ahead of openMSX after 19 s, and is now 57 ms ahead; Bun Ga Rua 162 ms ahead after 40 s, now 23.
+- **Known limit:** the SCC+ can't be read back, as before.
+
 ## 6.2 (26 Dec 2026)
 
 Fixes to game saves and disk images.

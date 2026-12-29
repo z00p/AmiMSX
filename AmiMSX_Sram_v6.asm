@@ -279,13 +279,26 @@ SrLDRF:	AND.B	#$FD,D3			; P/V: BC = 0
 SrLDRx:	MOVEQ	#0,D1
 	JMP	LDDR
 
-; SrBlkOn: the block copies for the cartridge in Slot 1 (SramKind) in INSED.
+; SrBlkOn: the block copies for the cartridges in INSED: 2 KB SRAM in Slot 1
+; (SramKind), a Konami SCC in either slot (6.3: its hooks in 8000h-9FFFh,
+; $660/$680(A3)), else the usual ones.
 SrBlkOn:
 	MOVEM.L	D0/A0-A1,-(SP)
 	LEA	SrBlkT,A0
 	MOVE.B	SramKind,D0
 	AND.B	#3,D0
 	CMP.B	#1,D0			; 2 KB
+	BEQ.S	SrBlk1
+	LEA	SrBlkT+32,A0
+	MOVE.L	REGS+$660+16,D0
+	CMP.L	#SCC18,D0
+	BEQ.S	SrBlk1
+	CMP.L	#SCC28,D0
+	BEQ.S	SrBlk1
+	MOVE.L	REGS+$680+16,D0
+	CMP.L	#SCC18b,D0
+	BEQ.S	SrBlk1
+	CMP.L	#SCC28b,D0
 	BEQ.S	SrBlk1
 	LEA	SrBlkT+16,A0
 SrBlk1:	LEA	INSED,A1
@@ -297,6 +310,7 @@ SrBlk1:	LEA	INSED,A1
 	RTS
 SrBlkT:	DC.L	SrLDI,SrLDD,SrLDIR,SrLDDR
 	DC.L	LDI,LDD,LDIR,LDDR
+	DC.L	SccLDI,SccLDD,SccLDIR,SccLDDR
 
 SramSv:		DS.L	4
 SramR:		DC.B	0,0,0,0		; SRAM in 4000h, 6000h, 8000h, A000h

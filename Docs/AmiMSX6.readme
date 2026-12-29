@@ -1,8 +1,8 @@
-Short:        MSX/MSX2/MSX2+/turbo R emulator, 6.2
+Short:        MSX/MSX2/MSX2+/turbo R emulator, 6.3
 Author:       Juan Antonio Gomez Galvez (GUS Entertainment / RED Soft)
 Uploader:     z00p (JCEC_1@yahoo.co.uk)
 Type:         misc/emu
-Version:      6.2
+Version:      6.3
 Replaces:     misc/emu/AmiMSX6.lha
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     68030 or better, AGA
@@ -144,10 +144,10 @@ Return codes, for scripts and launchers:
   20  AmiMSX can't run on this Amiga (no 68020, no screen or window,
       or a missing library).
 
-Updating from 6.1: copy the new files over the old ones, except the
-settings files AGA 030, AGA, RTG, Turbo R AGA and Turbo R RTG if you
-want to keep the settings saved in them. Game saves (.sram and .flash
-files and FMPAC.PAC) carry on as they are.
+Updating from 6.1 or 6.2: copy the new files over the old ones, except
+the settings files AGA 030, AGA, RTG, Turbo R AGA and Turbo R RTG if
+you want to keep the settings saved in them. Game saves (.sram and
+.flash files and FMPAC.PAC) carry on as they are.
 
 Updating from 6.0: the RTG AHI and Turbo R RTG AHI presets are gone.
 AHI is now a choice in every preset, under Sound > Sound Output, and
@@ -222,6 +222,23 @@ What's new
 - Cleaner exits when a screen, window or device can't be opened.
 
 See Docs/CHANGES_4.x.txt for the full list.
+
+New in 6.3
+----------
+This version improves sound, and the MSX's timing in MegaROM games.
+- SCC and FM together: Sound has a new choice, SCC+FM. A Konami SCC
+  game that also uses the FM gets it by itself, unless you saved
+  settings for that game. Batman (MSX2) now has its FM intro music as
+  well as the SCC music in the game, and the Vampire Killer smooth
+  scroll hack plays both at once. It needs Sound Mix Mono or Stereo.
+- An FM-PAC cartridge now plays its FM alongside the SCC too.
+- Key click: Sound Mix Mono and Stereo play the MSX's key click, and
+  games that make sounds with it.
+- Bun Ga Rua: a low note no longer stays on after the title music.
+  Games can now read the SCC back, as on a real cartridge.
+- MegaROM games: writing to memory took the MSX's Z80 no time, so they
+  ran slightly fast. It now takes as long as on a real MSX, and the
+  pace of the game and its music is closer to the real thing.
 
 New in 6.2
 ----------
@@ -720,6 +737,8 @@ Known limits
   memory at several addresses. A few kinds of write to one of them
   don't show at the others until you next go to the menu. No game is
   known to be affected.
+- SCC+: a game can't read the SCC+ chip back, as it can the SCC. No
+  game is known to need it.
 - R-Type's FM music needs the MSX-Music ROM, which isn't included. Put
   your own next to AmiMSX as MSXMUSIC.ROM (16 KB). Without it, R-Type
   plays its music on the PSG. The ROM tested, dumped from a running
@@ -746,8 +765,8 @@ Known limits
   the pointer can drift, as the game's own port scan can pick the
   wrong port. Leave Swap off for it.
 - Sound Mix Classic (the default on a 68030): digitised sound that a
-  game plays through the PSG's volume settings is silent. Mono plays
-  it.
+  game plays through the PSG's volume settings is silent, there is no
+  key click, and SCC and FM don't play together. Mono plays them all.
 - MSX-Music (FM) with FM Engine Fast: 5.4's cleaner FM needs a 68040
   or 68060 (PiStorm) with Smooth display on. On a 68030 or a BigMig,
   or with Smooth display off, high notes of bright instruments can

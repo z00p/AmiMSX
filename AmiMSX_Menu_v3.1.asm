@@ -1300,7 +1300,7 @@ NoAGA2:
 	MOVEM.L	MCEROS(PC),D0-D7/A0-A6
 	JSR	OPENAGAChipWINDOW
 	LEA	AGAChipPUNTS,A1
-	BSR	CONTROL
+	BSR.L	CONTROL
 	JSR	CLOSEAGAChipWINDOW
 AGAChipRET:
 	MOVEQ	#-1,D0
@@ -3420,9 +3420,15 @@ GPNoMach:
 	CMP.B	#6,DirPrefs+$76		; settings with the SCC sound chip, if
 	BHI.S	GPNoM1			; they have the PSG or PSG+FM (SCC+
 	TST.B	RomDbFM			; is kept; 4.6: unless the database says
-	BNE.S	GPNoScc			; it is an FM game).
+	BNE	GPNoScc			; it is an FM game).
 	BRA.S	GPScc0
 GPNoM1:
+	MOVE.B	GPSaved+5,D0		; (6.3) SCC+FM in the global settings: the
+	TST.B	GPActive		; rule picks PSG+FM or PSG.
+	BNE.S	GPNoM3
+	MOVE.B	([MSX2Gadgets+(GD_Sound*4)],$57.w),D0
+GPNoM3:	CMP.B	#5,D0
+	BEQ.S	GPScc0
 	IFD	TURBOR
 	MOVE.B	GPSaved+14,D0		; (5.8) The turbo R has FM built in (the
 	TST.B	GPActive		; FS-A1GT's MSX-Music): its PSG+FM stays,
@@ -3467,6 +3473,8 @@ GPLoadRet:
 ; the exception: it turns either answer round (DEVA on its SCC mapper keeps
 ; the Sound as set, Uwol has the text but no FM). (5.8) Not on the turbo R
 ; machine: its FM is built in, so PSG+FM stays (the SCC part still holds).
+; (6.3) SCC+FM (5) in SCC's place if the cartridge has "OPLL" and the Sound
+; mix is on (Classic can't play both); and off an SCC mapper it is PSG+FM.
 GPSndRule:
 	MOVE.B	DirPrefs+$1D,D0
 	CMP.B	#5,DirPrefs+$76
@@ -3480,9 +3488,19 @@ GPSndRule:
 	CMP.B	#3,D0
 	BCS.S	GPSndX
 GPSndS:	MOVE.B	#1,DirPrefs+$1D
+	BSR.S	GPHasFM
+	BEQ.S	GPSndX
+	BSR	MixNorm
+	CMP.B	#2,PrefMix
+	BCS.S	GPSndX
+	MOVE.B	#5,DirPrefs+$1D
 	RTS
 GPSnd1:	CMP.B	#3,D0
 	BCS.S	GPSndX
+	CMP.B	#5,D0
+	BNE.S	GPSnd2
+	MOVE.B	#3,DirPrefs+$1D
+GPSnd2:
 	IFD	TURBOR
 	CMP.B	#3,DirPrefs+$10		; (5.8) turbo R: FM built in
 	BEQ.S	GPSndX
@@ -7408,7 +7426,7 @@ KeyOpt3:
 	BSR	MaskNorm
 KeyOpt4:
 	CMP.B	#4,5(A0)		; 4 = sound chip (DirPrefs+$1D: 0 PSG,
-	BNE.S	KeyOpt5			; 1 SCC, 2 SCC+, 3 PSG+FM, 4 lite).
+	BNE.S	KeyOpt5			; 1 SCC, 2 SCC+, 3 PSG+FM, 4 lite, 5 SCC+FM).
 	MOVE.B	7(A0),DirPrefs+$1D
 KeyOpt5:
 	CMP.B	#5,5(A0)		; 5 = machine (DirPrefs+$10: 0 MSX,

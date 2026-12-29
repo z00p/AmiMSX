@@ -623,7 +623,7 @@ FMXFrNh:
 	BNE	FMXChHd
 	IFD	SCCMIX
 	TST.B	FMXOn			; (SCCMIX) SCC with the Sound mix: no
-	BEQ	FMXChHd			; MSX-Music, the FM voices stay off.
+	BEQ	FMXChHd			; MSX-Music, unless it is SCC+FM (6.3).
 	ENDC
 	IFD	FMACC
 	TST.B	FmaOn			; (Accurate FM) the chip per sample, in
@@ -956,7 +956,7 @@ FMXChHd:
 	IFD	SCCMIX
 	TST.B	SFXCHIP			; (SCCMIX) the SCC's five voices into
 	BEQ.S	FMXScc0			; the mix (FMXREC's FM column, MIX48, has
-	BSR	SccMixFrame		; them: no FM in SCC mode).
+	BSR	SccMixFrame		; them), on top of the FM with SCC+FM.
 FMXScc0:
 	ENDC
 	IFD	MIX48
@@ -1311,13 +1311,20 @@ SccMFL:	ADD.L	D2,D1
 	AND.W	#31,D0
 	MOVE.W	(A4,D0.W*2),D4
 	ADD.W	D4,(A6)+
-	DBF	D3,SccMFL
+	BVS.S	SccMFO
+SccMFC:	DBF	D3,SccMFL
 	MOVE.L	D1,(A2,D7.W*4)
 SccMFN:	LEA	64(A4),A4
 	ADDQ.W	#1,D7
 	CMP.W	#5,D7
 	BNE	SccMFV
 	RTS
+SccMFO:	MOVE.W	#$7FFF,D4		; (6.3) Past 16 bits (FM and SCC all at full
+	TST.W	-2(A6)			; volume): the largest value.
+	BMI.S	SccMF3
+	NOT.W	D4
+SccMF3:	MOVE.W	D4,-2(A6)
+	BRA.S	SccMFC
 	IFD	MIX48
 ; (SCCMIX, MIX48) K for the rate: 2^27 x 3579545 / rate, rounded half up
 ; (scc_synth.step_k_rate), as SccKH = K >> 16 and SccKL = K & $FFFF (about

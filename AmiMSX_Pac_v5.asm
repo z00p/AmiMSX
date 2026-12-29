@@ -8,7 +8,7 @@
 ;   found by "AB" and "PAC2OPLL" at 0018h (PacFind). Its ROM is banked by
 ;   7FF7h (16 KB as AmiMSX 2's "FM Pac.ROM", or 64 KB), its init runs as on
 ;   the real cartridge, and it brings the OPLL: Sound PSG plays as PSG+FM
-;   (SCC and SCC+ stay as they are: AmiMSX plays one of SCC and FM). With
+;   (6.3: SCC and SCC+ get the FM too, in the Sound mix). With
 ;   it, MSXMUSIC.ROM is not put in an empty Slot 1 or slot 3's RAM. Slot 1
 ;   is looked at first;
 ; - built in: with Sound PSG+FM, the user's MSXMUSIC.ROM and Slot 1 empty
@@ -32,7 +32,7 @@
 ; any kind land there), its second half reads PacFFB; ROM in, the bank's
 ; first 8 KB and PacRomB (its upper 8 KB with the 7FF6h/7FF7h read-back),
 ; writes to NORAM. The register writes reach PacW through the hooked 8-bit
-; writes (MapExp, with their cycle costs, or MapMapp with a megaROM) and
+; writes (MapExp, with their cycle costs) and
 ; LD (nn),HL (LDMHLd: a word to 5FFEh, as Bun-Ga-Rua writes 694Dh). Not
 ; hooked, as for the megaROM mappers: the other 16-bit stores, PUSH, LDIR
 ; and (IX+d) writes.

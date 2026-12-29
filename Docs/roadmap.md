@@ -2,6 +2,10 @@
 
 What is planned after 4.9. Plans, not promises: the order can change, and this file is updated with each release. Details of each problem are in `open_issues.md`; finished work moves to `CHANGES_4.x.md`.
 
+## Shipped in 6.3
+
+Sound: SCC and FM together (Sound SCC+FM), the key click, and the Konami SCC reads back (Bun Ga Rua's stuck note). Memory writes in MegaROM games take the Z80 the right time. See `CHANGES_4.x.md`.
+
 ## Shipped in 6.2
 
 Game saves and disk images: every kind of write reaches a cartridge's SRAM, Continue keeps the cartridge's banks, Cancel in the Slot 1 requester leaves the game's saves alone, failed writes are reported and tried again, Save Game Settings uses the right name, and a sector past the end of a disk image gives an error. See `CHANGES_4.x.md`.
@@ -81,7 +85,6 @@ The machine per game (MSX2, MSX2+ and turbo R games, ROMs and disks, File Hunter
 ## Next
 
 - **AHI on the AGA screen with the PiStorm's HDMI sound:** AHI on AGA works on a real A1200 with AHI's Paula mode; the HDMI sound is untested (it needs the AGA picture on that HDMI).
-- **Memory write timing in MegaROM games:** a write costs the Z80 no time there. The fix agrees with openMSX on all 959 instruction timings, but changes the pace of many games, so it needs its own round of testing.
 - **FM on slower CPUs:** FM Engine Accurate (6.1) plays tremolo, vibrato and clean high notes, but needs a 68040/68060. FM Engine Fast, the only one on a 68030 or BigMig, still has no tremolo and, without Smooth display, the fold-back on bright high notes.
 - **Sound coverage:** first a measured survey (every test title against openMSX), then the gaps that matter most: FM accuracy, MSX-AUDIO (Y8950), PSG/SCC details. Moonsound: see below.
 

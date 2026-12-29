@@ -1,11 +1,11 @@
 @database AmiMSX Emulator.
-@version $VER: AmiMSX.guide 6.2 (26.12.2026)
+@version $VER: AmiMSX.guide 6.3 (29.12.2026)
 @font topaz.font 8
 
 @node MAIN "AmiMSX Emulator."
                         <=------------------------=>
-                           AmiMSX Emulator v6.2
-                          ( 26.12.2026 - Freeware )
+                           AmiMSX Emulator v6.3
+                          ( 29.12.2026 - Freeware )
                         <=------------------------=>
                             for AMIGA computers.
 
@@ -506,7 +506,8 @@ in the file named by the icon's PREFS ToolType.  (See @{"Presets" link Presets}.
     Saves the sound chip, sprite refresh, audio filter, the
 pads and the machine next to the Slot 1 cartridge, as <cartridge>.prefs.
 They are used whenever this cartridge is inserted.  Without them, a Konami
-SCC cartridge gets the SCC sound chip, unless the ROM database knows its
+SCC cartridge gets the SCC sound chip, or SCC+FM if it uses the FM too
+and Sound Mix is Mono or Stereo, unless the ROM database knows its
 music is FM (DEVA), and on PSG+FM a game with no FM gets the PSG.
 
 @{fg highlight}    <*> Forget Game Settings:  [Forget game settings]
@@ -703,6 +704,15 @@ left, B in the centre, C to the right.  The FM stays in the centre.
 all five SCC voices in software, in tune, and mix them with the PSG in
 the centre, so Konami SCC games play their PSG drums and effects too.
 
+    SCC+FM (6.3):  with Sound chip SCC+FM, Mono and Stereo play the SCC,
+the FM and the PSG together, for the few SCC games that use the FM too:
+the Vampire Killer smooth scroll hack plays both at once, and Batman has
+FM in its intro and SCC in the game.  In Classic it is the same as SCC,
+and the game finds no FM.
+
+    Key click (6.3):  Mono and Stereo play the MSX's key click, and games
+that make sounds with it.
+
     Without a setting saved, fast CPUs (68040/68060, or the AGA preset)
 get Mono and the others Classic.  Mono and Stereo need much more CPU
 time than Classic:  on a 68030 at 50MHz, Lilly's Saga drops from about
@@ -717,7 +727,8 @@ the mix the game started with.
 @{fg highlight}    <*> FM Engine:  Fast / Accurate
 @{fg text}    -------------------------------
 
-    How the FM (MSX-Music, YM2413) is made, with Sound chip PSG+FM.
+    How the FM (MSX-Music, YM2413) is made, with Sound chip PSG+FM
+or SCC+FM.
 
     Fast:  FM made from wavetables, as in 4.0 to 6.0.  It takes little
 CPU time, and it is the default.
@@ -1159,6 +1170,9 @@ on the turbo R machine.
 
     - FM lite: The same, mixing only the 4 loudest FM voices.
 
+    - SCC+FM: SCC, PSG and MSX-Music together (6.3).  Needs Sound Mix Mono
+      or Stereo:  in Classic it is SCC.  (See @{"Sound Menu" link MenuSnd}.)
+
 @{fg highlight}    Video Options:
 @{fg text}    --------------
 
@@ -1402,7 +1416,8 @@ software and mixed with the PSG, all in tune.  (See @{"Sound Menu" link MenuSnd}
 @{fg highlight}    <*>  SCC+  (Sound Custom Chip+):   Emulated at 98%.
 @{fg text}    --------------------------------
 
-    Emulation is equal to SCC.
+    Emulation is equal to SCC, except that a game can't read the SCC+
+back (it can read the SCC, since 6.3).  No game is known to need it.
 
 @{fg highlight}    <*>  MSX-Music  (FM, YM2413):   New in 4.0.
 @{fg text}    -----------------------------
@@ -1435,7 +1450,8 @@ bytes, has SHA-1 aad42ba4289b33d8eed225d42cea930b7fc5c228.
 64 Kb, such as AmiMSX 2's FM Pac.ROM) works in Slot 1 or Slot 2, as the
 real cartridge:  its ROM, its 8 Kb of battery SRAM, which games use to
 save ("PAC" saves), and its FM.  With Sound chip PSG it plays as
-PSG+FM; SCC and SCC+ stay (AmiMSX plays one of SCC and FM).  Slot 2
+PSG+FM, and with SCC or SCC+ the FM joins them (6.3; in Classic the SCC
+plays alone).  Slot 2
 takes a cartridge only with Disk ROM None, so a game in Slot 1 and the
 FM-PAC in Slot 2 is the usual set-up.
     Without an FM-PAC cartridge, MSXMUSIC.ROM in an empty Slot 1 (Sound
